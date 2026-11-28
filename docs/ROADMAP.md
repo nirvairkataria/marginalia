@@ -53,4 +53,4 @@ Because publishing is "commit to a repo", you get full history of every publishe
 6. ✅ Images, tables (callouts still open)
 7. ✅ Export: PDF (paged, with ink), Markdown + LaTeX; import Markdown and PDFs
 8. ✅ Publishing pipeline (built: GitHub repo + GitHub/Cloudflare Pages, or a folder; static pages, no build step)
-9. ◐ Sync between devices: the library folder (OneDrive etc.) merges edits across computers. Still to do: live sync and a mobile viewer
+9. ◐ Sync between devices: the library folder (OneDrive etc.) merges edits across computers; a read-only phone/tablet viewer (web app) opens the library files. Still to do: live sync (no re-opening files) and editing on phones

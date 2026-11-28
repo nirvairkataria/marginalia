@@ -45,3 +45,16 @@ print(np.argmax(np.abs(spectrum)))  # 5</code></pre>
   <li data-type="taskItem" data-checked="false"><p>PDF and Markdown export, publishing to a website, sync and a mobile viewer</p></li>
 </ul>
 `
+
+/** First note in the phone/tablet viewer. */
+export const VIEWER_HTML = `
+<h1>Marginalia Viewer</h1>
+<p>Read your Marginalia notes on your phone or tablet, including the maths, graphs, drawings and handwriting. This viewer is read-only; write in the desktop app.</p>
+<h2>Get your notes here</h2>
+<ol>
+  <li><p>On your computer, keep your library folder in <strong>OneDrive</strong> (Marginalia → Settings → Library folder).</p></li>
+  <li><p>Here, tap <strong>Open notes</strong> in the menu (☰), go to <em>OneDrive → Marginalia</em> and select the <code>.marginalia</code> files (or a <code>.zip</code> of the whole folder).</p></li>
+  <li><p>To get newer versions later, open the files again: changes are merged in.</p></li>
+</ol>
+<p>Notes stay on this device, so they work offline. Add this page to your home screen (Share → <em>Add to Home Screen</em> on iPhone, ⋮ → <em>Install app</em> on Android) to use it like an app.</p>
+`

@@ -5,6 +5,7 @@ import { PageAnchors } from './anchors'
 import { attachInkInput } from './input'
 import { InkSurface } from './surface'
 import { getPageZoom, onPageZoom } from './zoom'
+import { VIEWER } from '../lib/mode'
 
 /**
  * Ink drawn directly on the page, over (pens) and under (highlighters) the
@@ -63,7 +64,7 @@ export function InkOverlay({ doc, editor, pageRef }: { doc: Y.Doc; editor: Edito
     ro.observe(page)
     const offZoom = onPageZoom(relayout)
     page.addEventListener('marginalia:relayout', relayout)
-    const detach = attachInkInput(page, () => surface)
+    const detach = VIEWER ? () => {} : attachInkInput(page, () => surface)
 
     return () => {
       scroller?.removeEventListener('scroll', onScroll)

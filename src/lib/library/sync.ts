@@ -134,7 +134,7 @@ async function writeNote(id: string, snapshot?: Uint8Array) {
   if (!b || !meta) return
   const update = snapshot ?? (await withNoteDoc(id, (doc) => Y.encodeStateAsUpdate(doc)))
   const path = desiredPath(id, meta.title, meta.folder ?? '', takenPaths(id))
-  const bytes = encodeNoteFile({ id, title: meta.title, createdAt: meta.createdAt, updatedAt: meta.updatedAt, text: meta.text }, update)
+  const bytes = encodeNoteFile({ id, title: meta.title, createdAt: meta.createdAt, updatedAt: meta.updatedAt, text: meta.text, folder: meta.folder ?? '' }, update)
   const mtime = await b.write(path, bytes)
   const old = persisted.known[id]?.path
   if (old && old !== path) await b.remove(old)

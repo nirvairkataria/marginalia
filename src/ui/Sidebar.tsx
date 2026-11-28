@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { chooseLibraryFolder, libraryAvailable, reconnectLibrary, syncNow, useLibrary } from '../lib/library/sync'
+import { VIEWER } from '../lib/mode'
 import { createFolder, deleteFolder, moveNote, renameFolder, searchNotes, useFolders, type NoteMeta } from '../lib/notes'
 import { setRunnerOpen, useRunner } from '../runner/runner'
 import { GearIcon, TerminalIcon } from './icons'
@@ -13,7 +14,9 @@ interface Props {
   notes: NoteMeta[]
   activeId: string | null
   onSelect: (id: string) => void
-  onCreate: (folder: string) => void
+  onCreate?: (folder: string) => void
+  /** Viewer: open .marginalia files / a library .zip */
+  onOpenFiles?: () => void
   onDelete: (note: NoteMeta) => void
   onSettings: () => void
   onImport?: (folder: string, files?: File[]) => void
@@ -44,7 +47,7 @@ export function relativeTime(ts: number): string {
 const leaf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
-export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSettings, onImport }: Props) {
+export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSettings, onImport, onOpenFiles }: Props) {
   const folders = useFolders()
   const runnerOpen = useRunner().open
   const [query, setQuery] = useState('')
@@ -205,15 +208,19 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
               <span className="folder-count">{countIn(path)}</span>
             </button>
             <span className="folder-actions">
-              <button title="New note here" onClick={() => onCreate(path)}>
-                ＋
-              </button>
-              <button title="New subfolder" onClick={() => setEditing({ mode: 'new', path })}>
-                ⊞
-              </button>
-              <button title="Rename folder" onClick={() => setEditing({ mode: 'rename', path })}>
-                ✎
-              </button>
+              {onCreate && (
+                <>
+                  <button title="New note here" onClick={() => onCreate(path)}>
+                    ＋
+                  </button>
+                  <button title="New subfolder" onClick={() => setEditing({ mode: 'new', path })}>
+                    ⊞
+                  </button>
+                  <button title="Rename folder" onClick={() => setEditing({ mode: 'rename', path })}>
+                    ✎
+                  </button>
+                </>
+              )}
               <button
                 title="Delete folder (its notes move up a level)"
                 onClick={() => {
@@ -258,10 +265,17 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
         Marginalia
       </div>
       <div className="search-box">
-        <input ref={searchRef} type="search" placeholder="Search notes (Ctrl+K)" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />
+        <input ref={searchRef} type="search" placeholder={VIEWER ? "Search notes" : "Search notes (Ctrl+K)"} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />
       </div>
-      <div className="sidebar-actions">
-        <button className="new-note" onClick={() => onCreate(currentFolder)} title={currentFolder ? `New note in ${currentFolder}` : 'New note'}>
+      {onOpenFiles ? (
+        <div className="sidebar-actions">
+          <button className="new-note" onClick={onOpenFiles} title="Open .marginalia notes (or a .zip of your library) from OneDrive, Files…">
+            <span aria-hidden>⇪</span> Open notes
+          </button>
+        </div>
+      ) : (
+        <div className="sidebar-actions">
+        <button className="new-note" onClick={() => onCreate?.(currentFolder)} title={currentFolder ? `New note in ${currentFolder}` : 'New note'}>
           <span aria-hidden>＋</span> New note
         </button>
         <button className="icon-action" title="New folder" onClick={() => (setCurrentFolder(''), setEditing({ mode: 'new', path: '' }))}>
@@ -273,6 +287,7 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
           </button>
         )}
       </div>
+      )}
 
       <nav className="note-list" aria-label="Notes">
         {query.trim() ? (
@@ -294,13 +309,15 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
       </nav>
 
       <div className="sidebar-footer">
-        <LibraryStatus />
+        {!VIEWER && <LibraryStatus />}
         <button className="footer-btn" onClick={onSettings}>
           <GearIcon /> Settings
         </button>
-        <button className="footer-btn" onClick={() => setRunnerOpen(!runnerOpen)}>
-          <TerminalIcon /> Output
-        </button>
+        {!VIEWER && (
+          <button className="footer-btn" onClick={() => setRunnerOpen(!runnerOpen)}>
+            <TerminalIcon /> Output
+          </button>
+        )}
       </div>
     </aside>
   )

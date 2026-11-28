@@ -2857,3 +2857,59 @@ dialog.settings::backdrop {
   font-size: 10px;
   margin-right: 4px;
 }
+
+/* ---------- Viewer (phone / tablet) ---------- */
+
+.viewer .workspace-main .scroller {
+  padding-top: 58px;
+}
+
+.viewer .graph-add-row,
+.viewer .graph-row-tools,
+.viewer .graph-resize,
+.viewer .graph-list-head .gbtn[title^='Add'],
+.viewer .graph-table .col-add,
+.viewer .graph-table .col-x,
+.viewer .canvas-controls,
+.viewer .canvas-resize,
+.viewer .code-run,
+.viewer .note-delete {
+  display: none !important;
+}
+
+.viewer .code-lang {
+  pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  .scroller {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .note-row,
+  .folder-row {
+    min-height: 40px;
+  }
+
+  .note-open {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+
+  .sidebar {
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .sidebar-toggle {
+    top: max(12px, env(safe-area-inset-top));
+    background: var(--menu-bg);
+    border-color: var(--rule);
+    z-index: 30;
+  }
+
+  .note-menu {
+    top: max(12px, env(safe-area-inset-top));
+  }
+}

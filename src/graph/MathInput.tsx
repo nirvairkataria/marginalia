@@ -1,5 +1,6 @@
 import { MathfieldElement } from 'mathlive'
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { VIEWER } from '../lib/mode'
 
 /** A MathLive field for one expression row (always editable, Desmos style). */
 
@@ -53,6 +54,7 @@ export const MathInput = forwardRef<MathInputHandle, Props>(function MathInput(p
     const mf = new MathfieldElement()
     mf.mathVirtualKeyboardPolicy = 'manual'
     mf.smartFence = true
+    if (VIEWER) mf.readOnly = true
     mf.smartSuperscript = false // Desmos-style: 2^10 keeps typing in the exponent
     mf.className = 'graph-mf'
     mf.value = cbs.current.value
