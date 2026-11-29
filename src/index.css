@@ -781,6 +781,21 @@ button {
   touch-action: pan-x pan-y pinch-zoom;
 }
 
+/*
+ * WebView2 (the Windows app) turns pen writing over any editable text into
+ * typed text and ignores touch-action. So while an ink tool is selected the
+ * note's content doesn't take pointer input at all: the pen then lands on the
+ * page itself (not a text field), and the ink layer, which listens on the page,
+ * gets every stroke. Controls marked data-ink-ignore (graph panels, resize
+ * handles) stay clickable.
+ */
+.page.ink-active .ProseMirror {
+  pointer-events: none;
+}
+.page.ink-active .ProseMirror [data-ink-ignore] {
+  pointer-events: auto;
+}
+
 /* ---------- Canvas blocks ---------- */
 
 .canvas-block {
