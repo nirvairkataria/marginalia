@@ -5,6 +5,7 @@ import type * as Y from 'yjs'
 import { registerCanvasSurface } from '../ink/input'
 import { InkSurface } from '../ink/surface'
 import { getPageZoom, onPageZoom } from '../ink/zoom'
+import { openCanvasFullscreen } from './canvasFullscreen'
 
 /**
  * A drawing area inside the document. Full width, or floated left/right with
@@ -27,6 +28,7 @@ const ICONS = {
   right: '<svg viewBox="0 0 20 20"><rect x="10" y="4" width="8" height="8" rx="1.5"/><path d="M2 5h6M2 8h6M2 11h6M2 15h16"/></svg>',
   bg: '<svg viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="15" height="15" rx="1.5"/><path d="M7.5 2.5v15M12.5 2.5v15M2.5 7.5h15M2.5 12.5h15"/></svg>',
   del: '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11"/></svg>',
+  expand: '<svg viewBox="0 0 20 20"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/></svg>',
 }
 
 class CanvasView implements NodeView {
@@ -87,7 +89,26 @@ class CanvasView implements NodeView {
     this.bindResize(resizeY, 'y')
     this.bindResize(resizeX, 'x')
 
-    this.dom.append(this.surfaceEl, controls, resizeY, resizeX)
+    // Top-right: draw on this canvas in a big popup (strokes land here as you draw).
+    const expand = document.createElement('button')
+    expand.type = 'button'
+    expand.className = 'canvas-expand'
+    expand.dataset.inkIgnore = ''
+    expand.title = 'Draw full screen'
+    expand.setAttribute('aria-label', 'Draw full screen')
+    expand.innerHTML = ICONS.expand
+    expand.addEventListener('mousedown', (e) => e.preventDefault())
+    expand.addEventListener('click', () =>
+      openCanvasFullscreen({
+        doc,
+        id: this.node.attrs.id,
+        width: this.surfaceEl.offsetWidth,
+        height: this.surfaceEl.offsetHeight,
+        background: this.node.attrs.background,
+      }),
+    )
+
+    this.dom.append(this.surfaceEl, controls, expand, resizeY, resizeX)
     this.applyAttrs()
 
     let id: string = node.attrs.id
@@ -103,6 +124,7 @@ class CanvasView implements NodeView {
       main,
       live,
       size: () => ({ width: this.surfaceEl.offsetWidth, height: this.surfaceEl.offsetHeight }),
+      lowLatency: false,
     })
     this.cleanup.push(registerCanvasSurface(this.surfaceEl, this.surface))
     this.cleanup.push(onPageZoom(() => this.surface.requestRender()))
