@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { VIEWER } from '../lib/mode'
 import { isDark, subscribeSettings } from '../lib/settings'
 import { GraphBoard } from './board'
 import { pretty } from './compile'
@@ -573,7 +574,7 @@ function TableEditor({ table, onChange }: { table: { columns: TableColumn[] }; o
         <tr>
           {table.columns.map((c, ci) => (
             <th key={ci}>
-              <input value={c.name} onChange={(e) => setName(ci, e.target.value)} spellCheck={false} aria-label="Column name" />
+              <input value={c.name} onChange={(e) => setName(ci, e.target.value)} spellCheck={false} aria-label="Column name" readOnly={VIEWER} />
               {ci > 1 && (
                 <button className="col-x" title="Remove column" onClick={() => removeColumn(ci)}>
                   ×
@@ -595,6 +596,7 @@ function TableEditor({ table, onChange }: { table: { columns: TableColumn[] }; o
               <td key={ci}>
                 <input
                   data-cell={`${ci}-${ri}`}
+                  readOnly={VIEWER}
                   value={c.values[ri] ?? ''}
                   inputMode="decimal"
                   onChange={(e) => setCell(ci, ri, e.target.value)}
@@ -629,6 +631,7 @@ function NumberBox({ value, onCommit }: { value: number; onCommit: (v: number) =
   return (
     <input
       className="graph-num"
+      readOnly={VIEWER}
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}

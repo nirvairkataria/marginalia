@@ -29,6 +29,8 @@ function pyodideAssets(): Plugin {
       })
     },
     generateBundle() {
+      // The phone viewer doesn't run code, so it doesn't ship Python.
+      if (process.env.VITE_VIEWER === '1') return
       for (const file of Object.keys(PYODIDE_FILES)) {
         this.emitFile({ type: 'asset', fileName: `pyodide/${file}`, source: fs.readFileSync(path.join(dir, file)) })
       }
@@ -38,6 +40,8 @@ function pyodideAssets(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // GitHub Pages serves the viewer from /<repo>/; the desktop app uses /.
+  base: process.env.VITE_BASE ?? '/',
   plugins: [react(), pyodideAssets()],
   // Tauri expects a fixed port; a desktop app ships one bundle, so large chunks are fine.
   server: { port: 5173, strictPort: true },

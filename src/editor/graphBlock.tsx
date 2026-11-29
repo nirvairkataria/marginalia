@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { useCallback, useState } from 'react'
+import { VIEWER } from '../lib/mode'
 import { GraphView } from '../graph/GraphView'
 import { defaultGraphState, newExprId, type GraphState, type GraphViewport } from '../graph/model'
 
@@ -12,14 +13,18 @@ import { defaultGraphState, newExprId, type GraphState, type GraphViewport } fro
 
 function GraphNodeView({ node, editor, getPos, updateAttributes }: ReactNodeViewProps) {
   const [fallback] = useState(defaultGraphState)
-  const state = (node.attrs.state as GraphState | null) ?? fallback
+  // Viewer: explore (sliders, pan, zoom) without changing the note.
+  const [local, setLocal] = useState<GraphState | null>(null)
+  const saved = (node.attrs.state as GraphState | null) ?? fallback
+  const state = VIEWER ? (local ?? saved) : saved
   const height = node.attrs.height as number
 
-  const onChange = useCallback((next: GraphState) => updateAttributes({ state: next }), [updateAttributes])
+  const onChange = useCallback((next: GraphState) => (VIEWER ? setLocal(next) : updateAttributes({ state: next })), [updateAttributes])
 
   // Panning/zooming is saved, but shouldn't fill the undo history.
   const onViewChange = useCallback(
     (view: GraphViewport) => {
+      if (VIEWER) return
       const pos = getPos()
       if (typeof pos !== 'number') return
       const current = editor.state.doc.nodeAt(pos)

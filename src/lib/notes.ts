@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { IndexeddbPersistence } from 'y-indexeddb'
 import * as Y from 'yjs'
+import { VIEWER } from './mode'
 
 /**
  * Storage model
@@ -24,7 +25,7 @@ export interface NoteMeta {
   /** Plain text of the note (truncated), for search. */
   text?: string
   /** Set on the welcome note until its starter content has been inserted. */
-  seed?: 'welcome'
+  seed?: 'welcome' | 'viewer'
   /** Created by the app and not edited yet (an untouched welcome note). */
   pristine?: boolean
   /** Published to the website: its address under notes/ and when it was last published. */
@@ -202,9 +203,15 @@ export function searchNotes(query: string): SearchHit[] {
 }
 
 /** Make sure there is at least one note (the welcome note) on first launch. */
-export async function ensureFirstNote(): Promise<void> {
-  await indexReady
-  if (notes.size === 0) createNote({ title: 'Welcome to Marginalia', seed: 'welcome', pristine: true })
+let firstNote: Promise<void> | null = null
+export function ensureFirstNote(): Promise<void> {
+  // Once only, even if called twice at startup (React StrictMode).
+  firstNote ??= indexReady.then(() => {
+    if (notes.size > 0) return
+    if (VIEWER) createNote({ title: 'Marginalia Viewer', seed: 'viewer', pristine: true })
+    else createNote({ title: 'Welcome to Marginalia', seed: 'welcome', pristine: true })
+  })
+  return firstNote
 }
 
 // ---------------------------------------------------------------------------

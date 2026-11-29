@@ -6,7 +6,8 @@ import { bindUndoEditor } from '../ink/undo'
 import { getNote, SEARCH_TEXT_LIMIT, updateNote } from '../lib/notes'
 import { ensureLanguageDatalist } from './codeBlock'
 import { editorExtensions } from './extensions'
-import { WELCOME_HTML } from './welcome'
+import { VIEWER } from '../lib/mode'
+import { VIEWER_HTML, WELCOME_HTML } from './welcome'
 
 function deriveTitle(editor: Editor): string {
   let title = ''
@@ -28,16 +29,17 @@ export function NoteEditor({ noteId, ydoc, onReady }: { noteId: string; ydoc: Y.
   const editor = useEditor(
     {
       extensions: editorExtensions(ydoc),
+      editable: !VIEWER,
       editorProps: { attributes: { class: 'prose', spellcheck: 'true' } },
       onCreate: ({ editor }) => {
         const meta = getNote(noteId)
-        if (meta?.seed === 'welcome' && editor.isEmpty) {
+        if (meta?.seed && editor.isEmpty) {
           seeding.current = true
-          editor.commands.setContent(WELCOME_HTML)
+          editor.commands.setContent(meta.seed === 'viewer' ? VIEWER_HTML : WELCOME_HTML)
           seeding.current = false
         }
         if (meta?.seed) updateNote(noteId, { seed: undefined })
-        if (editor.isEmpty) editor.commands.focus('end')
+        if (editor.isEmpty && !VIEWER) editor.commands.focus('end')
       },
       onUpdate: ({ editor, transaction }) => {
         if (!transaction.docChanged) return

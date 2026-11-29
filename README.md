@@ -67,6 +67,17 @@ Marginalia combines a structured, StemPad-style note editor (inline LaTeX, displ
 - **Folders and search.** Organise notes into folders (e.g. one per course), drag notes between them, and search titles and full text (Ctrl+K).
 - Light and dark themes (system, or forced in Settings). Ink adapts so black ink stays readable on dark paper.
 
+## Phone & tablet viewer
+
+A read-only **Marginalia Viewer** for iPhone, iPad and Android, as an installable web app hosted on GitHub Pages: **https://nirvairkataria.github.io/marginalia/** (deployed automatically from `main`).
+
+1. On your computer, keep the library folder in OneDrive (Settings → Library folder).
+2. On the phone, open the viewer and tap **Open notes** (☰). In the picker go to *OneDrive → Marginalia* and select the `.marginalia` files (or a `.zip` of the folder).
+3. To update, open the files again: newer versions merge in. Notes are kept on the phone and work offline.
+4. Add it to your home screen (iPhone: Share → *Add to Home Screen*; Android: ⋮ → *Install app*).
+
+Everything renders as on the desktop: maths, code, graphs (you can pan, zoom and drag sliders), drawings, PDF pages and handwriting. Try it on a computer with `npm run dev` and `http://localhost:5173/?viewer`.
+
 ## Roadmap
 
 See [docs/ROADMAP.md](docs/ROADMAP.md), including the plans for Desmos-style graph blocks and for publishing notes as a website.

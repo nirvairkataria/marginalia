@@ -14,7 +14,9 @@ import { OutputPanel } from './ui/OutputPanel'
 import { SettingsDialog } from './ui/SettingsDialog'
 import { Sidebar } from './ui/Sidebar'
 import { importFiles, IMPORT_ACCEPT } from './lib/importers'
+import { openNoteFiles, NOTE_FILE_ACCEPT } from './lib/libraryImport'
 import { startLibrary } from './lib/library/sync'
+import { VIEWER } from './lib/mode'
 import { createNote, deleteNote, ensureFirstNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
 
 /**
@@ -80,7 +82,7 @@ export default function App() {
   useEffect(() => {
     ensureFirstNote().then(() => {
       setReady(true)
-      void startLibrary()
+      if (!VIEWER) void startLibrary()
     })
   }, [])
 
@@ -129,16 +131,35 @@ export default function App() {
     editor?.chain().focus().insertContent([{ type: 'canvasBlock', attrs: { id: newCanvasId() } }, { type: 'paragraph' }]).run()
   }, [editor])
 
+  /** Viewer: open note files (from OneDrive, Files…) and show the most recent. */
+  const openFiles = () => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.accept = NOTE_FILE_ACCEPT
+    input.onchange = async () => {
+      if (!input.files?.length) return
+      const r = await openNoteFiles([...input.files])
+      if (r.lastId) setActiveId(r.lastId)
+      if (!r.added && !r.updated) window.alert('No Marginalia notes found in those files. Choose the .marginalia files from your library folder, or a .zip of it.')
+    }
+    input.click()
+  }
+
   const pageClass = ['page', inkTool ? `ink-active ink-${inkTool.kind}` : '', inkTool && settings.touchDraws ? 'touch-draws' : ''].filter(Boolean).join(' ')
 
   return (
-    <div className={`app${sidebarOpen ? '' : ' sidebar-collapsed'}`}>
+    <div className={`app${sidebarOpen ? '' : ' sidebar-collapsed'}${VIEWER ? ' viewer' : ''}`}>
       <Sidebar
         notes={notes}
         activeId={activeId}
-        onSelect={setActiveId}
-        onCreate={(folder) => setActiveId(createNote({ folder }).id)}
-        onImport={(folder, files) => {
+        onSelect={(id) => {
+          setActiveId(id)
+          if (window.innerWidth <= 720) setSidebarOpen(false) // phones: show the note
+        }}
+        onCreate={VIEWER ? undefined : (folder) => setActiveId(createNote({ folder }).id)}
+        onOpenFiles={VIEWER ? openFiles : undefined}
+        onImport={VIEWER ? undefined : (folder, files) => {
           const run = async (list: File[]) => {
             const id = await importFiles(list, folder, editor)
             if (id) setActiveId(id)
@@ -164,8 +185,8 @@ export default function App() {
           >
             ☰
           </button>
-          <InkToolbar onInsertCanvas={insertCanvas} />
-          <NoteMenu editor={editor} doc={ydoc} title={notes.find((n) => n.id === activeId)?.title ?? 'Note'} pageRef={pageRef} onPublish={() => setPublishOpen(true)} />
+          {!VIEWER && <InkToolbar onInsertCanvas={insertCanvas} />}
+          <NoteMenu editor={editor} doc={ydoc} title={notes.find((n) => n.id === activeId)?.title ?? 'Note'} pageRef={pageRef} onPublish={VIEWER ? undefined : () => setPublishOpen(true)} />
           <div className="scroller" ref={scrollerRef}>
             <div className={pageClass} ref={pageRef} style={{ width: PAGE_WIDTH, zoom }}>
               {activeId && ydoc ? (
@@ -179,10 +200,10 @@ export default function App() {
             </div>
           </div>
         </div>
-        <OutputPanel />
+        {!VIEWER && <OutputPanel />}
       </main>
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} noteId={activeId} page={pageRef.current} doc={ydoc} />
+      {!VIEWER && <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} noteId={activeId} page={pageRef.current} doc={ydoc} />}
     </div>
   )
 }

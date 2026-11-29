@@ -84,6 +84,8 @@ class CodeMirrorView implements NodeView {
           closeBrackets(),
           syntaxHighlighting(highlightStyle),
           this.language.of([]),
+          EditorState.readOnly.of(!editor.isEditable),
+          CMView.editable.of(editor.isEditable),
           CMView.updateListener.of((update) => this.forwardUpdate(update)),
         ],
       }),

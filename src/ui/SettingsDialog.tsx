@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { chooseLibraryFolder, disconnectLibrary, enableDesktopLibrary, libraryAvailable, syncNow, useLibrary } from '../lib/library/sync'
 import { isDesktop } from '../lib/library/backends'
+import { VIEWER } from '../lib/mode'
 import { updateSettings, useSettings, type PenButtonAction, type Settings } from '../lib/settings'
 
 function Choice<K extends keyof Settings>({ name, value, options }: { name: K; value: Settings[K]; options: { value: Settings[K]; label: string }[] }) {
@@ -37,7 +38,7 @@ function Toggle({ name, label, hint }: { name: 'penAlwaysDraws' | 'touchDraws' |
 
 function LibrarySection() {
   const lib = useLibrary()
-  if (!libraryAvailable()) return null
+  if (VIEWER || !libraryAvailable()) return null
   const on = lib.status !== 'off'
   return (
     <section>
@@ -94,48 +95,54 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
           <Toggle name="adaptInkToDark" label="Adapt ink to dark mode" hint="Dark ink is shown light on dark paper. Your strokes keep their real colours." />
         </section>
 
+        {!VIEWER && (
         <section>
-          <h3>Equations</h3>
-          <div className="setting-row">
-            <span>Default typing style</span>
-            <Choice name="mathInput" value={s.mathInput} options={[{ value: 'latex', label: 'LaTeX' }, { value: 'visual', label: 'Visual (Word-style)' }]} />
-          </div>
-          <p className="setting-hint">
-            You can use both styles in the same note, one per equation. <code>$…$</code> and <code>$$</code> start a LaTeX equation. <kbd>Alt</kbd>+<kbd>=</kbd> (or{' '}
-            <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>=</kbd> for a display equation) starts a visual one, where <code>a/b</code>, <code>x^2</code>, <code>sqrt</code>, <code>alpha</code> turn into
-            maths as you type, like Word. Each equation remembers its style, and you can switch any time while editing. This setting is the default for equations inserted from the <code>/</code> menu.
-          </p>
-        </section>
+            <h3>Equations</h3>
+            <div className="setting-row">
+              <span>Default typing style</span>
+              <Choice name="mathInput" value={s.mathInput} options={[{ value: 'latex', label: 'LaTeX' }, { value: 'visual', label: 'Visual (Word-style)' }]} />
+            </div>
+            <p className="setting-hint">
+              You can use both styles in the same note, one per equation. <code>$…$</code> and <code>$$</code> start a LaTeX equation. <kbd>Alt</kbd>+<kbd>=</kbd> (or{' '}
+              <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>=</kbd> for a display equation) starts a visual one, where <code>a/b</code>, <code>x^2</code>, <code>sqrt</code>, <code>alpha</code> turn into
+              maths as you type, like Word. Each equation remembers its style, and you can switch any time while editing. This setting is the default for equations inserted from the <code>/</code> menu.
+            </p>
+          </section>
+        )}
 
+        {!VIEWER && (
         <section>
-          <h3>Pen &amp; touch</h3>
-          <Toggle name="penAlwaysDraws" label="Pen always draws" hint="Writing with a pen inks even when the text tool is selected. The mouse keeps editing text." />
-          <Toggle name="touchDraws" label="Fingers draw" hint="When off, fingers scroll and pinch while an ink tool is selected (recommended with an active pen)." />
-          <div className="setting-row">
-            <span>Side button</span>
-            <Choice name="penButton1" value={s.penButton1} options={BUTTON_OPTIONS} />
-          </div>
-          <div className="setting-row">
-            <span>Second side button</span>
-            <Choice name="penButton2" value={s.penButton2} options={BUTTON_OPTIONS} />
-          </div>
-          <p className="setting-hint">
-            Hold a side button while writing to use that tool, then let go to return to your pen. After lassoing, drag the selection with the pen tip. The eraser end
-            of the pen always erases. Some pens only pass a second side button through if their driver maps it to &ldquo;middle click&rdquo; (Wacom Center or your
-            pen&rsquo;s settings app). &ldquo;Off&rdquo; leaves the button to Windows (right-click).
-          </p>
-          <div className="setting-row">
-            <span>Toolbar position</span>
-            <Choice name="toolbarPosition" value={s.toolbarPosition} options={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} />
-          </div>
-        </section>
+            <h3>Pen &amp; touch</h3>
+            <Toggle name="penAlwaysDraws" label="Pen always draws" hint="Writing with a pen inks even when the text tool is selected. The mouse keeps editing text." />
+            <Toggle name="touchDraws" label="Fingers draw" hint="When off, fingers scroll and pinch while an ink tool is selected (recommended with an active pen)." />
+            <div className="setting-row">
+              <span>Side button</span>
+              <Choice name="penButton1" value={s.penButton1} options={BUTTON_OPTIONS} />
+            </div>
+            <div className="setting-row">
+              <span>Second side button</span>
+              <Choice name="penButton2" value={s.penButton2} options={BUTTON_OPTIONS} />
+            </div>
+            <p className="setting-hint">
+              Hold a side button while writing to use that tool, then let go to return to your pen. After lassoing, drag the selection with the pen tip. The eraser end
+              of the pen always erases. Some pens only pass a second side button through if their driver maps it to &ldquo;middle click&rdquo; (Wacom Center or your
+              pen&rsquo;s settings app). &ldquo;Off&rdquo; leaves the button to Windows (right-click).
+            </p>
+            <div className="setting-row">
+              <span>Toolbar position</span>
+              <Choice name="toolbarPosition" value={s.toolbarPosition} options={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} />
+            </div>
+          </section>
+        )}
 
+        {!VIEWER && (
         <section>
-          <h3>Code</h3>
-          <p className="setting-hint">
-            Python runs on your device in a bundled interpreter (Pyodide). Packages such as numpy, scipy, sympy and matplotlib download once, the first time you import them. JavaScript runs in a sandboxed worker. Output appears in the Output panel and is never saved into the note.
-          </p>
-        </section>
+            <h3>Code</h3>
+            <p className="setting-hint">
+              Python runs on your device in a bundled interpreter (Pyodide). Packages such as numpy, scipy, sympy and matplotlib download once, the first time you import them. JavaScript runs in a sandboxed worker. Output appears in the Output panel and is never saved into the note.
+            </p>
+          </section>
+        )}
       </div>
     </dialog>
   )

@@ -18,6 +18,8 @@ export interface FileHeader {
   createdAt: number
   updatedAt: number
   text?: string
+  /** Folder in the library (also implied by the file's location; kept for viewers that only see the file). */
+  folder?: string
 }
 
 const enc = new TextEncoder()
