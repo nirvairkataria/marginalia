@@ -11,7 +11,9 @@ const initials = (name: string) =>
 
 /** Top-right pill on a shared note: connection status and who else is here. */
 export function LivePresence({ provider, onClick }: { provider: LiveProvider | null; onClick?: () => void }) {
-  const s = useLiveState(provider)
+  const live = useLiveState(provider)
+  // While offline, who else is "here" isn't known.
+  const s = live.status === 'online' ? live : { ...live, peers: [] }
   const status = !provider ? 'connecting' : s.status
   const label =
     status === 'online'

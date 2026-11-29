@@ -45,6 +45,9 @@ const folders = indexDoc.getMap<true>('folders')
 
 export const indexReady: Promise<unknown> = indexProvider.whenSynced
 
+/** The index document itself (note list, metadata, folders), for library sync between devices. */
+export const getIndexDoc = () => indexDoc
+
 export const noteDbName = (id: string) => `marginalia:note:${id}`
 
 export const SEARCH_TEXT_LIMIT = 20000

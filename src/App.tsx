@@ -17,6 +17,7 @@ import { importFiles, IMPORT_ACCEPT } from './lib/importers'
 import { openNoteFiles, NOTE_FILE_ACCEPT } from './lib/libraryImport'
 import { startLibrary } from './lib/library/sync'
 import { isViewOnly, joinFromAddress, joinShared, startBackgroundLiveSync, useLiveProvider, useLiveReady } from './collab/live'
+import { joinLibraryFromAddress, startLibrarySync, useLibraryNoteProvider, useLibrarySync } from './collab/library'
 import { LivePresence } from './collab/LivePresence'
 import { ShareDialog } from './collab/ShareDialog'
 import { VIEWER } from './lib/mode'
@@ -83,7 +84,11 @@ export default function App() {
   const ydoc = useNoteDoc(activeId)
   const activeMeta = notes.find((n) => n.id === activeId)
   const live = useLiveProvider(activeMeta, ydoc)
-  const liveReady = useLiveReady(activeMeta, ydoc, live)
+  const libSync = useLibrarySync()
+  const libLive = useLibraryNoteProvider(activeMeta, ydoc)
+  // Cursors come from the classmates' share if there is one, else from your other devices.
+  const editorLive = live ?? (activeMeta?.share ? null : libLive)
+  const liveReady = useLiveReady(!!activeMeta?.share || libSync.on, ydoc, activeMeta?.share ? live : libLive)
   const viewOnly = isViewOnly(activeMeta)
   const [shareOpen, setShareOpen] = useState(false)
   const inkTool = activeTool(settings)
@@ -93,10 +98,12 @@ export default function App() {
       setReady(true)
       if (!VIEWER) void startLibrary()
       startBackgroundLiveSync()
+      startLibrarySync()
     })
     // Opened from a share link (…/#join=…): join the note and show it.
     const join = () =>
-      void joinFromAddress()
+      void joinLibraryFromAddress()
+        .then(() => joinFromAddress())
         .then((id) => id && setActiveId(id))
         .catch((e) => window.alert(e instanceof Error ? e.message : String(e)))
     join()
@@ -234,7 +241,7 @@ export default function App() {
             <div className={pageClass} ref={pageRef} style={{ width: PAGE_WIDTH, zoom }}>
               {activeId && ydoc && liveReady ? (
                 <>
-                  <NoteEditor key={activeId} noteId={activeId} ydoc={ydoc} onReady={setEditor} live={live} readOnly={viewOnly} />
+                  <NoteEditor key={activeId} noteId={activeId} ydoc={ydoc} onReady={setEditor} live={editorLive} readOnly={viewOnly} />
                   <InkOverlay key={`ink-${activeId}`} doc={ydoc} editor={editor} pageRef={pageRef} readOnly={viewOnly} />
                 </>
               ) : (

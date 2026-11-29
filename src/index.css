@@ -3144,6 +3144,30 @@ button.live-presence:hover {
   cursor: pointer;
 }
 
+.library-add {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.library-qr {
+  width: 168px;
+  height: 168px;
+  flex: none;
+  background: #fff;
+  border-radius: 8px;
+  padding: 4px;
+}
+.library-qr svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.library-add > div:last-child {
+  flex: 1;
+  min-width: 200px;
+}
 .update-banner {
   position: fixed;
   left: 50%;

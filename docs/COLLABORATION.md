@@ -1,6 +1,6 @@
 # Live collaboration
 
-Marginalia can share a note live: everyone with the link edits it together in
+Marginalia can sync your whole library between your own devices (see *Sync my library* below), and share a note live: everyone with the link edits it together in
 real time (text, maths, code, graphs and ink), sees each other's cursors, and
 keeps working offline. Edits made offline merge when you reconnect.
 
@@ -81,6 +81,26 @@ editing notes uses. Durable Objects on the free plan include SQLite storage, and
 each room stores only encrypted note updates. If you ever went over, sharing
 would pause until the next day (UTC). Cloudflare doesn't charge you on the free
 plan.
+
+## Sync my library (all your notes on all your devices)
+
+With the relay set up, **Settings → Sync my library → Turn on** keeps your notes the same on every device:
+- notes, folders, *Recently deleted*, and live-sharing links
+- on another PC, your tablet and your phone
+- end-to-end encrypted, the same way as sharing
+
+To add a device, click **Add a device…** and either:
+- **Tablet or phone:** scan the QR code with the camera. It opens the Marginalia Viewer with your whole library, kept up to date (read-only for now).
+- **Another PC:** copy the link and paste it in Marginalia there: **Settings → Sync my library → Link to my library…**. That PC's own notes are added to the library too.
+
+How it works and stays within the free plan:
+- **Note list.** The list of notes, folders and titles syncs through one encrypted library room for as long as the app is open.
+- **Note contents.** Each note's content has its own room on your relay, worked out from the library's secret, so the rooms can't be found or read without the link.
+  - The note you have open syncs live with your other devices.
+  - Other notes sync in the background only when their "last changed" time differs from when this device last synced them.
+- **Offline.** It works offline: changes are kept and merge when you reconnect, like everything else in Marginalia. It also works alongside the library folder (OneDrive).
+- **Turn off on this device** stops syncing there. Your notes stay on that device and on your others.
+- **The link opens your whole library.** Keep it to yourself, like a password.
 
 ## Stop sharing
 

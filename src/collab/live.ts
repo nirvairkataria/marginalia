@@ -72,9 +72,9 @@ function snapshot(p: LiveProvider): LiveState {
  * into everyone's copy; so a note with nothing in it yet waits until it has
  * caught up with the relay (or the relay turns out to be unreachable).
  */
-export function useLiveReady(meta: NoteMeta | undefined, doc: Y.Doc | null, p: LiveProvider | null): boolean {
+export function useLiveReady(synced: boolean, doc: Y.Doc | null, p: LiveProvider | null): boolean {
   const s = useLiveState(p)
-  if (!meta?.share) return true
+  if (!synced) return true
   if (!doc || !p) return false
   return doc.getXmlFragment('content').length > 0 || s.synced || s.status === 'offline' || s.status === 'error'
 }

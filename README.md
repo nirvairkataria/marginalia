@@ -86,6 +86,8 @@ How it behaves:
 
 Share a note with a link (⋯ → **Share live…**) and edit it together in real time: text, maths, graphs and ink, with everyone's cursors. It works offline and merges when you reconnect. A view-only link opens live in the phone viewer. Everything is end-to-end encrypted, and it runs on your own relay on Cloudflare's free plan, deployed once in about five minutes: see [docs/COLLABORATION.md](docs/COLLABORATION.md).
 
+The same relay also syncs your **whole library between your own devices** (Settings → **Sync my library**): your notes and folders stay the same on another PC, your tablet and your phone, live, and merge after working offline. Add a device by scanning a QR code or pasting a link.
+
 ## Phone & tablet viewer
 
 A read-only **Marginalia Viewer** for iPhone, iPad and Android, as an installable web app hosted on GitHub Pages: **https://nirvairkataria.github.io/marginalia/** (deployed automatically from `main`).
