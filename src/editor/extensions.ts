@@ -1,5 +1,6 @@
 import { Extension, generateJSON, getSchema, type AnyExtension, type Editor } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
+import { handleLatexPaste } from './pasteLatex'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type { LiveProvider } from '../collab/provider'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -164,6 +165,8 @@ export const PasteAndDrop = Extension.create<{ doc: Y.Doc | null }>({
             const html = data.getData('text/html')
             // Prefer real HTML structure; but code editors put Markdown on the clipboard as styled spans.
             const structural = /<(p|h[1-6]|ul|ol|li|table|pre|blockquote)\b/i.test(html)
+            // LaTeX in it: ask whether to paste equations or plain text (or use the saved choice).
+            if (handleLatexPaste(editor, view, text, html, structural)) return true
             if (text && (!html || !structural) && looksLikeMarkdown(text)) {
               editor.chain().focus().insertContent(markdownToHtml(text)).run()
               return true

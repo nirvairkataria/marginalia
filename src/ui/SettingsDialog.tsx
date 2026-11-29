@@ -139,6 +139,10 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
               <span>Default typing style</span>
               <Choice name="mathInput" value={s.mathInput} options={[{ value: 'latex', label: 'LaTeX' }, { value: 'visual', label: 'Visual (Word-style)' }]} />
             </div>
+            <div className="setting-row">
+              <span>When pasting LaTeX</span>
+              <Choice name="pasteLatex" value={s.pasteLatex} options={[{ value: 'ask', label: 'Ask' }, { value: 'latex', label: 'Equations' }, { value: 'text', label: 'Plain text' }]} />
+            </div>
             <p className="setting-hint">
               You can use both styles in the same note, one per equation. <code>$…$</code> and <code>$$</code> start a LaTeX equation. <kbd>Alt</kbd>+<kbd>=</kbd> (or{' '}
               <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>=</kbd> for a display equation) starts a visual one, where <code>a/b</code>, <code>x^2</code>, <code>sqrt</code>, <code>alpha</code> turn into
