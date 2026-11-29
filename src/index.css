@@ -3187,3 +3187,46 @@ button.live-presence:hover {
   max-width: calc(100vw - 32px);
   flex-wrap: wrap;
 }
+
+/* Touch screens and pens (tablets): bigger targets, no hover-only controls. */
+@media (pointer: coarse) {
+  .tb-btn {
+    width: 46px;
+    height: 46px;
+  }
+  .note-open {
+    padding: 11px 10px;
+  }
+  .note-title {
+    font-size: 15px;
+  }
+  .folder-row {
+    min-height: 42px;
+  }
+  .folder-open {
+    padding: 9px 8px;
+    font-size: 14.5px;
+  }
+  .note-row.active .note-delete {
+    opacity: 1;
+  }
+  .note-delete {
+    width: 36px;
+    height: 36px;
+  }
+  .note-menu-btn,
+  .sidebar-toggle,
+  .icon-action,
+  .new-note {
+    min-height: 42px;
+    min-width: 42px;
+  }
+  .note-menu-pop button,
+  .footer-btn,
+  .library-status {
+    min-height: 44px;
+  }
+  .seg button {
+    min-height: 38px;
+  }
+}

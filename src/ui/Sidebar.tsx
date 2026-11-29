@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { chooseLibraryFolder, libraryAvailable, reconnectLibrary, syncNow, useLibrary } from '../lib/library/sync'
+import { useLibrarySync } from '../collab/library'
 import { VIEWER } from '../lib/mode'
 import { createFolder, deleteFolder, deleteNote, moveNote, renameFolder, restoreNote, searchNotes, TRASH_DAYS, useFolders, useTrashed, type NoteMeta } from '../lib/notes'
 import { setRunnerOpen, useRunner } from '../runner/runner'
@@ -322,7 +323,7 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
       </nav>
 
       <div className="sidebar-footer">
-        {!VIEWER && <LibraryStatus />}
+        {!VIEWER && (libraryAvailable() ? <LibraryStatus /> : <LibrarySyncStatus onSettings={onSettings} />)}
         <button className="footer-btn" onClick={onSettings}>
           <GearIcon /> Settings
         </button>
@@ -406,6 +407,24 @@ function FolderNameInput({ depth, initial, onDone }: { depth: number; initial: s
         onBlur={() => finish(value)}
       />
     </div>
+  )
+}
+
+/** Where there's no library folder (tablets, phones): your notes' backup is library sync. */
+function LibrarySyncStatus({ onSettings }: { onSettings: () => void }) {
+  const s = useLibrarySync()
+  if (!s.on)
+    return (
+      <button className="library-status warn" onClick={onSettings} title="Notes are only stored in this browser. Turn on Sync my library to keep them on your other devices too.">
+        <span className="dot" /> Sync with my other devices…
+      </button>
+    )
+  const ok = s.status === 'online'
+  const text = ok ? (s.pending ? `Syncing ${s.pending}…` : 'Synced') : s.status === 'connecting' ? 'Connecting…' : s.status === 'error' ? 'Sync error' : 'Offline (saved here)'
+  return (
+    <button className={`library-status ${ok ? 'ok' : s.status === 'error' ? 'bad' : 'warn'}`} onClick={onSettings} title={s.error || 'Sync my library'}>
+      <span className="dot" /> {text}
+    </button>
   )
 }
 
