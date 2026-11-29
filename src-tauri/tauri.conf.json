@@ -42,5 +42,16 @@
       "debugApplicationIdSuffix": ".debug"
     },
     "shortDescription": "Scientific notes with ink"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/nirvairkataria/marginalia/releases/download/latest/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
