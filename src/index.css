@@ -3187,3 +3187,72 @@ button.live-presence:hover {
   max-width: calc(100vw - 32px);
   flex-wrap: wrap;
 }
+
+/* Paste LaTeX as… (equations / plain text) */
+.paste-choice {
+  position: fixed;
+  z-index: 80;
+  width: 280px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
+  border: 1px solid var(--rule);
+  font-family: var(--font-ui);
+  color: var(--ink);
+}
+.paste-choice-title {
+  padding: 4px 8px 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.paste-choice button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+.paste-choice button:hover,
+.paste-choice button:focus-visible {
+  background: var(--accent-soft);
+}
+.paste-choice button strong {
+  font-size: 13.5px;
+}
+.paste-choice button small {
+  grid-column: 1;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+.paste-choice button kbd {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font: 11px var(--font-ui);
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  color: var(--ink-faint);
+}
+.paste-choice label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px 4px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.paste-choice label small {
+  color: var(--ink-faint);
+}

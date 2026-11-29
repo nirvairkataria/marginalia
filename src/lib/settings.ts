@@ -38,6 +38,8 @@ export interface Settings {
   theme: ThemeSetting
   /** 'latex': raw LaTeX box front and centre. 'visual': Word-style typing, LaTeX hidden. */
   mathInput: 'latex' | 'visual'
+  /** Pasting text with LaTeX in it: ask, or always paste as equations / as plain text. */
+  pasteLatex: 'ask' | 'latex' | 'text'
   /**
    * What the pen does while the text tool is selected: 'write' lets Windows turn
    * handwriting into typed text (and the pen selects text like a mouse);
@@ -84,6 +86,7 @@ export const DEFAULT_TOOLS: ToolPreset[] = [
 const DEFAULTS: Settings = {
   theme: 'system',
   mathInput: 'latex',
+  pasteLatex: 'ask',
   penInTextMode: 'write',
   touchDraws: false,
   adaptInkToDark: true,
