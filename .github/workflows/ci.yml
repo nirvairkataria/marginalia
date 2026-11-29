@@ -44,7 +44,16 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - name: Version and updater signing
+        run: node .github/scripts/set-version.mjs
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
       - run: npm run app:build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # Builds from main are published to a rolling "latest" pre-release.
       # (Releases don't count against the account's Actions artifact storage.)
       - name: Publish to the "latest" pre-release
@@ -52,10 +61,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if ! gh release view latest >/dev/null 2>&1; then
-            gh release create latest --prerelease --target "$GITHUB_SHA" --title "Latest build" --notes "Automatic build of main."
-          fi
-          gh release upload latest src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi --clobber
-          gh release edit latest --notes "Automatic build of main at ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d))."
+        run: .github/scripts/publish-latest.sh

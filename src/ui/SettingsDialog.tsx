@@ -3,6 +3,7 @@ import { chooseLibraryFolder, disconnectLibrary, enableDesktopLibrary, libraryAv
 import { isDesktop } from '../lib/library/backends'
 import { LibrarySyncSection } from '../collab/LibrarySyncSection'
 import { VIEWER } from '../lib/mode'
+import { AboutSection } from './Updates'
 import { updateSettings, useSettings, type PenButtonAction, type Settings } from '../lib/settings'
 
 function Choice<K extends keyof Settings>({ name, value, options }: { name: K; value: Settings[K]; options: { value: Settings[K]; label: string }[] }) {
@@ -186,6 +187,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             </p>
           </section>
         )}
+        <AboutSection />
       </div>
     </dialog>
   )

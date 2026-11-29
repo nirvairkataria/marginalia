@@ -3168,3 +3168,22 @@ button.live-presence:hover {
   flex: 1;
   min-width: 200px;
 }
+.update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 10px 9px 16px;
+  border-radius: 12px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
+  border: 1px solid var(--rule);
+  font: 13.5px var(--font-ui);
+  color: var(--ink);
+  max-width: calc(100vw - 32px);
+  flex-wrap: wrap;
+}

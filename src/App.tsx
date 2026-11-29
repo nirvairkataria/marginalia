@@ -21,6 +21,7 @@ import { joinLibraryFromAddress, startLibrarySync, useLibraryNoteProvider, useLi
 import { LivePresence } from './collab/LivePresence'
 import { ShareDialog } from './collab/ShareDialog'
 import { VIEWER } from './lib/mode'
+import { UpdateBanner } from './ui/Updates'
 import { createNote, ensureFirstNote, trashNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
 
 /**
@@ -251,6 +252,7 @@ export default function App() {
         </div>
         {!VIEWER && <OutputPanel />}
       </main>
+      {!VIEWER && <UpdateBanner />}
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       {!VIEWER && <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} note={activeMeta} live={live} onOpenSettings={() => (setShareOpen(false), setSettingsOpen(true))} />}
       {!VIEWER && <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} noteId={activeId} page={pageRef.current} doc={ydoc} />}
