@@ -53,10 +53,10 @@ export async function openNoteFiles(files: File[]): Promise<{ added: number; upd
     const { header, update } = parsed
     const folder = header.folder ?? folderOf(e.path)
     if (!getNote(header.id)) {
-      createNote({ id: header.id, title: header.title, createdAt: header.createdAt, updatedAt: header.updatedAt, folder, text: header.text })
+      createNote({ id: header.id, title: header.title, createdAt: header.createdAt, updatedAt: header.updatedAt, folder, text: header.text, ...(header.share ? { share: header.share } : {}) })
       added++
     } else {
-      updateNote(header.id, { title: header.title, updatedAt: Math.max(header.updatedAt, getNote(header.id)!.updatedAt), folder, text: header.text })
+      updateNote(header.id, { title: header.title, updatedAt: Math.max(header.updatedAt, getNote(header.id)!.updatedAt), folder, text: header.text, ...(header.share && !getNote(header.id)!.share ? { share: header.share } : {}) })
       updated++
     }
     await withNoteDoc(header.id, (doc) => Y.applyUpdate(doc, update, 'marginalia-library'))

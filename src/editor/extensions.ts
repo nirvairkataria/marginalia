@@ -1,5 +1,7 @@
 import { Extension, generateJSON, getSchema, type AnyExtension, type Editor } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
+import CollaborationCaret from '@tiptap/extension-collaboration-caret'
+import type { LiveProvider } from '../collab/provider'
 import Placeholder from '@tiptap/extension-placeholder'
 import { TableKit } from '@tiptap/extension-table'
 import TaskItem from '@tiptap/extension-task-item'
@@ -43,10 +45,31 @@ export function contentExtensions(doc: Y.Doc | null): AnyExtension[] {
 }
 
 /** The full editor: content + collaboration, shortcuts, menus, paste/drop handling. */
-export function editorExtensions(doc: Y.Doc): AnyExtension[] {
+export function editorExtensions(doc: Y.Doc, live?: LiveProvider | null): AnyExtension[] {
   return [
     ...contentExtensions(doc),
     Collaboration.configure({ document: doc, field: 'content' }),
+    // Other people's cursors and selections in a note shared live.
+    ...(live
+      ? [
+          CollaborationCaret.configure({
+            provider: live,
+            user: live.awareness.getLocalState()?.user ?? { name: 'Someone', color: '#888' },
+            render: (u: Record<string, string>) => {
+              const caret = document.createElement('span')
+              caret.className = 'collab-caret'
+              caret.style.borderColor = u.color
+              const label = document.createElement('span')
+              label.className = 'collab-caret-label'
+              label.style.backgroundColor = u.color
+              label.textContent = u.name
+              caret.append(label)
+              return caret
+            },
+            selectionRender: (u: Record<string, string>) => ({ class: 'collab-selection', style: `background-color: ${u.color}33` }),
+          }),
+        ]
+      : []),
     Placeholder.configure({
       placeholder: ({ node }) => (node.type.name === 'heading' ? 'Heading' : "Write, use Markdown, or type '/' for blocks…"),
     }),

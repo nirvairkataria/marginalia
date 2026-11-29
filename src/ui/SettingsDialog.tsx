@@ -57,8 +57,40 @@ function LibrarySection() {
       <p className="setting-hint">
         Every note is saved as a <code>.marginalia</code> file in this folder, and folders in the sidebar are folders on disk. Put it in OneDrive (or Dropbox, Google
         Drive…) to back up your notes and use them on several computers: edits from different devices are merged, not overwritten. Moving or deleting files in
-        Explorer moves or deletes the notes.
+        Explorer moves or deletes the notes (deleted notes stay in <em>Recently deleted</em> for 30 days).
       </p>
+      <p className="setting-hint">
+        <strong>Sharing with classmates:</strong> share a folder inside this one from OneDrive with <em>Can edit</em>. Each classmate adds it to their OneDrive
+        (<em>Add shortcut to My files</em>) and moves the shortcut into their own Marginalia folder. Notes in it are then shared, and everyone&rsquo;s edits merge.
+      </p>
+    </section>
+  )
+}
+
+function CollabSection() {
+  const s = useSettings()
+  const c = s.collab
+  const set = (patch: Partial<Settings['collab']>) => updateSettings((cur) => ({ collab: { ...cur.collab, ...patch } }))
+  return (
+    <section>
+      <h3>Live collaboration</h3>
+      <div className="setting-row">
+        <span>Your name</span>
+        <input className="setting-input" value={c.name} placeholder="Shown next to your cursor" onChange={(e) => set({ name: e.target.value })} />
+        <input type="color" className="setting-color" value={c.color} onChange={(e) => set({ color: e.target.value })} aria-label="Cursor colour" title="Cursor colour" />
+      </div>
+      {!VIEWER && (
+        <>
+          <div className="setting-row">
+            <span>Relay address</span>
+            <input className="setting-input" value={c.server} placeholder="marginalia-relay.you.workers.dev" spellCheck={false} onChange={(e) => set({ server: e.target.value })} />
+          </div>
+          <p className="setting-hint">
+            To share notes live (note menu ⋯ → <em>Share live</em>), deploy the free relay in <code>sync-server/</code> to your Cloudflare account once (see{' '}
+            <code>docs/COLLABORATION.md</code>) and paste its address here. Only needed for sharing: joining a link someone sent you works without it.
+          </p>
+        </>
+      )}
     </section>
   )
 }
@@ -85,6 +117,8 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
         </header>
 
         <LibrarySection />
+
+        <CollabSection />
 
         <section>
           <h3>Appearance</h3>

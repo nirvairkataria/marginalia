@@ -16,8 +16,11 @@ import { Sidebar } from './ui/Sidebar'
 import { importFiles, IMPORT_ACCEPT } from './lib/importers'
 import { openNoteFiles, NOTE_FILE_ACCEPT } from './lib/libraryImport'
 import { startLibrary } from './lib/library/sync'
+import { isViewOnly, joinFromAddress, joinShared, startBackgroundLiveSync, useLiveProvider, useLiveReady } from './collab/live'
+import { LivePresence } from './collab/LivePresence'
+import { ShareDialog } from './collab/ShareDialog'
 import { VIEWER } from './lib/mode'
-import { createNote, deleteNote, ensureFirstNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
+import { createNote, ensureFirstNote, trashNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
 
 /**
  * The page is an infinite vertical strip with a FIXED width. Fixed width means
@@ -77,14 +80,39 @@ export default function App() {
   const { scrollerRef, zoom } = usePageZoom()
   const pageRef = useRef<HTMLDivElement>(null)
   const ydoc = useNoteDoc(activeId)
+  const activeMeta = notes.find((n) => n.id === activeId)
+  const live = useLiveProvider(activeMeta, ydoc)
+  const liveReady = useLiveReady(activeMeta, ydoc, live)
+  const viewOnly = isViewOnly(activeMeta)
+  const [shareOpen, setShareOpen] = useState(false)
   const inkTool = activeTool(settings)
 
   useEffect(() => {
     ensureFirstNote().then(() => {
       setReady(true)
       if (!VIEWER) void startLibrary()
+      startBackgroundLiveSync()
     })
+    // Opened from a share link (…/#join=…): join the note and show it.
+    const join = () =>
+      void joinFromAddress()
+        .then((id) => id && setActiveId(id))
+        .catch((e) => window.alert(e instanceof Error ? e.message : String(e)))
+    join()
+    window.addEventListener('hashchange', join)
+    return () => window.removeEventListener('hashchange', join)
   }, [])
+
+  /** Paste a share link someone sent you. */
+  const joinPrompt = async () => {
+    const link = window.prompt('Paste the share link someone sent you:')
+    if (!link?.trim()) return
+    try {
+      setActiveId(await joinShared(link))
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e))
+    }
+  }
 
   useEffect(() => setPageZoom(zoom), [zoom])
 
@@ -122,9 +150,9 @@ export default function App() {
   }, [])
 
   const handleDelete = async (note: NoteMeta) => {
-    if (!window.confirm(`Delete “${note.title}”? This cannot be undone.`)) return
+    // Undoable: the note goes to "Recently deleted" in the sidebar for 30 days.
     if (note.id === activeId) setActiveId(null)
-    await deleteNote(note.id)
+    trashNote(note.id)
   }
 
   const insertCanvas = useCallback(() => {
@@ -173,6 +201,7 @@ export default function App() {
           input.click()
         }}
         onDelete={handleDelete}
+        onJoin={joinPrompt}
         onSettings={() => setSettingsOpen(true)}
       />
       <main className="workspace">
@@ -185,14 +214,24 @@ export default function App() {
           >
             ☰
           </button>
-          {!VIEWER && <InkToolbar onInsertCanvas={insertCanvas} />}
-          <NoteMenu editor={editor} doc={ydoc} title={notes.find((n) => n.id === activeId)?.title ?? 'Note'} pageRef={pageRef} onPublish={VIEWER ? undefined : () => setPublishOpen(true)} />
+          {!VIEWER && !viewOnly && <InkToolbar onInsertCanvas={insertCanvas} />}
+          <div className="note-top-right">
+            {activeMeta?.share && <LivePresence provider={live} onClick={VIEWER ? undefined : () => setShareOpen(true)} />}
+            <NoteMenu
+              editor={editor}
+              doc={ydoc}
+              title={activeMeta?.title ?? 'Note'}
+              pageRef={pageRef}
+              onPublish={VIEWER ? undefined : () => setPublishOpen(true)}
+              onShare={VIEWER ? undefined : () => setShareOpen(true)}
+            />
+          </div>
           <div className="scroller" ref={scrollerRef}>
             <div className={pageClass} ref={pageRef} style={{ width: PAGE_WIDTH, zoom }}>
-              {activeId && ydoc ? (
+              {activeId && ydoc && liveReady ? (
                 <>
-                  <NoteEditor key={activeId} noteId={activeId} ydoc={ydoc} onReady={setEditor} />
-                  <InkOverlay key={`ink-${activeId}`} doc={ydoc} editor={editor} pageRef={pageRef} />
+                  <NoteEditor key={activeId} noteId={activeId} ydoc={ydoc} onReady={setEditor} live={live} readOnly={viewOnly} />
+                  <InkOverlay key={`ink-${activeId}`} doc={ydoc} editor={editor} pageRef={pageRef} readOnly={viewOnly} />
                 </>
               ) : (
                 <div className="page-loading" />
@@ -203,6 +242,7 @@ export default function App() {
         {!VIEWER && <OutputPanel />}
       </main>
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {!VIEWER && <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} note={activeMeta} live={live} onOpenSettings={() => (setShareOpen(false), setSettingsOpen(true))} />}
       {!VIEWER && <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} noteId={activeId} page={pageRef.current} doc={ydoc} />}
     </div>
   )

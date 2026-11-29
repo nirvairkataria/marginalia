@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { chooseLibraryFolder, libraryAvailable, reconnectLibrary, syncNow, useLibrary } from '../lib/library/sync'
 import { VIEWER } from '../lib/mode'
-import { createFolder, deleteFolder, moveNote, renameFolder, searchNotes, useFolders, type NoteMeta } from '../lib/notes'
+import { createFolder, deleteFolder, deleteNote, moveNote, renameFolder, restoreNote, searchNotes, TRASH_DAYS, useFolders, useTrashed, type NoteMeta } from '../lib/notes'
 import { setRunnerOpen, useRunner } from '../runner/runner'
 import { GearIcon, TerminalIcon } from './icons'
 
@@ -18,6 +18,8 @@ interface Props {
   /** Viewer: open .marginalia files / a library .zip */
   onOpenFiles?: () => void
   onDelete: (note: NoteMeta) => void
+  /** Join a note someone shared live (paste a link) */
+  onJoin?: () => void
   onSettings: () => void
   onImport?: (folder: string, files?: File[]) => void
 }
@@ -47,7 +49,7 @@ export function relativeTime(ts: number): string {
 const leaf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
-export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSettings, onImport, onOpenFiles }: Props) {
+export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSettings, onImport, onOpenFiles, onJoin }: Props) {
   const folders = useFolders()
   const runnerOpen = useRunner().open
   const [query, setQuery] = useState('')
@@ -269,6 +271,11 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
       </div>
       {onOpenFiles ? (
         <div className="sidebar-actions">
+          {onJoin && (
+            <button className="icon-action" title="Open a share link someone sent you" onClick={onJoin}>
+              ⇄
+            </button>
+          )}
           <button className="new-note" onClick={onOpenFiles} title="Open .marginalia notes (or a .zip of your library) from OneDrive, Files…">
             <span aria-hidden>⇪</span> Open notes
           </button>
@@ -281,6 +288,11 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
         <button className="icon-action" title="New folder" onClick={() => (setCurrentFolder(''), setEditing({ mode: 'new', path: '' }))}>
           ⊞
         </button>
+        {onJoin && (
+          <button className="icon-action" title="Join a note someone shared with you (paste the link)" onClick={onJoin}>
+            ⇄
+          </button>
+        )}
         {onImport && (
           <button className="icon-action" title="Import Markdown files, PDFs or images (or drop them here)" onClick={() => onImport(currentFolder)}>
             ⇪
@@ -304,6 +316,7 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
               {rootNotes.map((n) => noteRow(n, 0))}
               {dragOver === '' && <div className="drop-hint">Move to top level</div>}
             </div>
+            <RecentlyDeleted />
           </>
         )}
       </nav>
@@ -320,6 +333,47 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
         )}
       </div>
     </aside>
+  )
+}
+
+/** Deleted notes (by you, on another device, or by someone sharing the folder), restorable for 30 days. */
+function RecentlyDeleted() {
+  const trashed = useTrashed()
+  const [open, setOpen] = useState(false)
+  if (!trashed.length) return null
+  return (
+    <div className="trash">
+      <button className="trash-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="chevron" aria-hidden>
+          {open ? '▾' : '▸'}
+        </span>
+        Recently deleted <span className="count">{trashed.length}</span>
+      </button>
+      {open && (
+        <>
+          <p className="trash-hint">Kept for {TRASH_DAYS} days.</p>
+          {trashed.map((n) => (
+            <div key={n.id} className="trash-row">
+              <span className="trash-title" title={n.folder ? `${n.folder} / ${n.title}` : n.title}>
+                {n.title}
+                <small>{relativeTime(n.trashedAt!)}</small>
+              </span>
+              <button onClick={() => restoreNote(n.id)} title="Put the note back">
+                Restore
+              </button>
+              <button
+                className="danger"
+                onClick={() => window.confirm(`Delete “${n.title}” for good? This cannot be undone.`) && void deleteNote(n.id)}
+                title="Delete for good"
+                aria-label={`Delete ${n.title} for good`}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
   )
 }
 

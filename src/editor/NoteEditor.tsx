@@ -6,6 +6,7 @@ import { bindUndoEditor } from '../ink/undo'
 import { getNote, SEARCH_TEXT_LIMIT, updateNote } from '../lib/notes'
 import { ensureLanguageDatalist } from './codeBlock'
 import { editorExtensions } from './extensions'
+import type { LiveProvider } from '../collab/provider'
 import { VIEWER } from '../lib/mode'
 import { VIEWER_HTML, WELCOME_HTML } from './welcome'
 
@@ -22,14 +23,14 @@ function deriveTitle(editor: Editor): string {
   return title.slice(0, 80) || 'Untitled'
 }
 
-export function NoteEditor({ noteId, ydoc, onReady }: { noteId: string; ydoc: Y.Doc; onReady?: (editor: Editor | null) => void }) {
+export function NoteEditor({ noteId, ydoc, onReady, live, readOnly }: { noteId: string; ydoc: Y.Doc; onReady?: (editor: Editor | null) => void; live?: LiveProvider | null; readOnly?: boolean }) {
   const titleTimer = useRef<number | undefined>(undefined)
   const seeding = useRef(false)
 
   const editor = useEditor(
     {
-      extensions: editorExtensions(ydoc),
-      editable: !VIEWER,
+      extensions: editorExtensions(ydoc, live),
+      editable: !VIEWER && !readOnly,
       editorProps: { attributes: { class: 'prose', spellcheck: 'true' } },
       onCreate: ({ editor }) => {
         const meta = getNote(noteId)
@@ -39,7 +40,7 @@ export function NoteEditor({ noteId, ydoc, onReady }: { noteId: string; ydoc: Y.
           seeding.current = false
         }
         if (meta?.seed) updateNote(noteId, { seed: undefined })
-        if (editor.isEmpty && !VIEWER) editor.commands.focus('end')
+        if (editor.isEmpty && !VIEWER && !readOnly) editor.commands.focus('end')
       },
       onUpdate: ({ editor, transaction }) => {
         if (!transaction.docChanged) return
@@ -52,7 +53,7 @@ export function NoteEditor({ noteId, ydoc, onReady }: { noteId: string; ydoc: Y.
         }, 400)
       },
     },
-    [ydoc, noteId],
+    [ydoc, noteId, live, readOnly],
   )
 
   useEffect(() => {

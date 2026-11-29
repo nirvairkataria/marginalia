@@ -1,0 +1,51 @@
+/**
+ * Share links:
+ *
+ *   https://<viewer>/#join=<server>~<room>~<key>[~<token>]
+ *
+ * Everything is after the #, which browsers never send to any server (not even
+ * GitHub Pages), so the key and edit token stay between the people who have the
+ * link. A link with the token can edit; without it, it can only view.
+ */
+
+export interface ShareInfo {
+  /** Relay address, e.g. marginalia-relay.you.workers.dev */
+  server: string
+  room: string
+  /** Encryption key (base64url) */
+  key: string
+  /** Write token; absent on view-only shares */
+  token?: string
+}
+
+export const DEFAULT_VIEWER_URL = 'https://nirvairkataria.github.io/marginalia/'
+
+/** Host (and port) of a relay address typed in any form: with or without https://, trailing slash… */
+export function normalizeServer(s: string): string {
+  return s
+    .trim()
+    .replace(/^(https?|wss?):\/\//i, '')
+    .replace(/\/.*$/, '')
+    .toLowerCase()
+}
+
+export function shareLink(info: ShareInfo, canEdit: boolean, base = DEFAULT_VIEWER_URL): string {
+  const parts = [info.server, info.room, info.key]
+  if (canEdit && info.token) parts.push(info.token)
+  return `${base.replace(/#.*$/, '')}#join=${parts.map(encodeURIComponent).join('~')}`
+}
+
+/** Accepts a full link, or just the part after #join= */
+export function parseShareLink(text: string): ShareInfo | null {
+  const m = text.trim().match(/(?:#|^)join=([^#\s]+)/) ?? text.trim().match(/^([^\s~]+~[^\s~]+~[^\s~]+(?:~[^\s~]+)?)$/)
+  if (!m) return null
+  const [server, room, key, token] = m[1].split('~').map(decodeURIComponent)
+  if (!server || !/^[A-Za-z0-9_-]{16,64}$/.test(room ?? '') || !/^[A-Za-z0-9_-]{43}$/.test(key ?? '')) return null
+  return { server: normalizeServer(server), room, key, ...(token ? { token } : {}) }
+}
+
+/** ws:// for local development relays, wss:// for everything else. */
+export function relayUrl(info: ShareInfo): string {
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(info.server)
+  return `${local ? 'ws' : 'wss'}://${info.server}/r/${info.room}`
+}

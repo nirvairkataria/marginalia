@@ -1,0 +1,14 @@
+# Marginalia live-collaboration relay. Deploy with:  npm run deploy
+# (see docs/COLLABORATION.md). Runs on Cloudflare's free plan.
+name = "marginalia-relay"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# SQLite-backed Durable Objects are included in the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

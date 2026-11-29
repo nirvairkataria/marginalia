@@ -12,7 +12,7 @@ import { VIEWER } from '../lib/mode'
  * text. The canvases only cover the visible part of the infinite page and
  * move as you scroll, so very long notes stay cheap to draw.
  */
-export function InkOverlay({ doc, editor, pageRef }: { doc: Y.Doc; editor: Editor | null; pageRef: React.RefObject<HTMLDivElement | null> }) {
+export function InkOverlay({ doc, editor, pageRef, readOnly }: { doc: Y.Doc; editor: Editor | null; pageRef: React.RefObject<HTMLDivElement | null>; readOnly?: boolean }) {
   const underRef = useRef<HTMLCanvasElement>(null)
   const mainRef = useRef<HTMLCanvasElement>(null)
   const liveRef = useRef<HTMLCanvasElement>(null)
@@ -64,7 +64,7 @@ export function InkOverlay({ doc, editor, pageRef }: { doc: Y.Doc; editor: Edito
     ro.observe(page)
     const offZoom = onPageZoom(relayout)
     page.addEventListener('marginalia:relayout', relayout)
-    const detach = VIEWER ? () => {} : attachInkInput(page, () => surface)
+    const detach = VIEWER || readOnly ? () => {} : attachInkInput(page, () => surface)
 
     return () => {
       scroller?.removeEventListener('scroll', onScroll)
@@ -74,7 +74,7 @@ export function InkOverlay({ doc, editor, pageRef }: { doc: Y.Doc; editor: Edito
       detach()
       surface.destroy()
     }
-  }, [doc, pageRef])
+  }, [doc, pageRef, readOnly])
 
   // Text edits move blocks around: re-measure anchors and redraw.
   useEffect(() => {

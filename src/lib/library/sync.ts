@@ -5,12 +5,15 @@ import {
   createNote,
   deleteNote,
   getNote,
+  getOpenDoc,
   indexReady,
   listFolders,
   listNotes,
   normalizeFolder,
+  purgeTrash,
   observeNoteMeta,
   onNoteDocOpen,
+  trashNote,
   updateNote,
   withNoteDoc,
 } from '../notes'
@@ -37,7 +40,11 @@ import { decodeNoteFile, encodeNoteFile, EXT, folderOf, safeFileName } from './f
  *  - files that appear or change (another device via OneDrive, a restored
  *    backup) are merged in. Yjs merges, so nothing is overwritten;
  *  - moving a file between folders in Explorer moves the note;
- *  - deleting a note deletes its file, and vice versa.
+ *  - deleting a note deletes its file, and vice versa (the note goes to
+ *    "Recently deleted", so a classmate deleting a shared note can be undone);
+ *  - the folder can be shared (e.g. a OneDrive folder shared with classmates):
+ *    before a file is overwritten, changes someone else saved to it are merged
+ *    in first, and conflict copies made by OneDrive are merged and removed.
  */
 
 export const LIBRARY_ORIGIN = 'marginalia-library'
@@ -131,15 +138,33 @@ function takenPaths(except: string): Set<string> {
 async function writeNote(id: string, snapshot?: Uint8Array) {
   const b = backend
   const meta = getNote(id)
-  if (!b || !meta) return
-  const update = snapshot ?? (await withNoteDoc(id, (doc) => Y.encodeStateAsUpdate(doc)))
-  const path = desiredPath(id, meta.title, meta.folder ?? '', takenPaths(id))
-  const bytes = encodeNoteFile({ id, title: meta.title, createdAt: meta.createdAt, updatedAt: meta.updatedAt, text: meta.text, folder: meta.folder ?? '' }, update)
+  if (!b || !meta || meta.trashedAt) return
+  // Someone else (another device, a classmate sharing the folder) saved this
+  // file since we last read it: merge their edits first so none are lost.
+  const known = persisted.known[id]
+  let theirs: Uint8Array | null = null
+  if (known) {
+    const mtime = await b.stat(known.path)
+    if (mtime !== null && mtime !== known.mtime) {
+      const parsed = decodeNoteFile(await b.read(known.path))
+      if (parsed?.header.id === id) {
+        theirs = parsed.update
+        await withNoteDoc(id, (doc) => Y.applyUpdate(doc, parsed.update, LIBRARY_ORIGIN))
+        if (parsed.header.updatedAt > meta.updatedAt) updateNote(id, { title: parsed.header.title, updatedAt: parsed.header.updatedAt, text: parsed.header.text })
+      }
+    }
+  }
+  const update = snapshot ? (theirs ? Y.mergeUpdates([snapshot, theirs]) : snapshot) : await withNoteDoc(id, (doc) => Y.encodeStateAsUpdate(doc))
+  const m = getNote(id) ?? meta
+  const path = desiredPath(id, m.title, m.folder ?? '', takenPaths(id))
+  const bytes = encodeNoteFile({ id, title: m.title, createdAt: m.createdAt, updatedAt: m.updatedAt, text: m.text, folder: m.folder ?? '', ...(m.share ? { share: m.share } : {}) }, update)
   const mtime = await b.write(path, bytes)
   const old = persisted.known[id]?.path
   if (old && old !== path) await b.remove(old)
   persisted.known[id] = { path, mtime }
   save()
+  // Their edits just arrived: save again shortly so the file's search text includes them too.
+  if (theirs) scheduleWrite(id, 1500)
 }
 
 function scheduleWrite(id: string, delay = 1200) {
@@ -192,7 +217,13 @@ async function fullSync() {
     // don't add this device's untouched welcome note as a duplicate.
     const firstConnect = Object.keys(persisted.known).length === 0
     const seen = new Set<string>()
+    /** Extra copies of a note (OneDrive conflict copies) to remove once merged into the main file. */
+    const extras: string[] = []
+    /** Open notes that just received edits: their search text is recomputed by the editor, so save again after. */
+    const refresh = new Set<string>()
     const pathToId = new Map(Object.entries(persisted.known).map(([id, k]) => [k.path, id]))
+    // Files we already know come first, so they stay the main copy of their note.
+    files.sort((a, b) => Number(pathToId.has(b.path)) - Number(pathToId.has(a.path)))
     for (const f of files) {
       const knownId = pathToId.get(f.path)
       if (knownId && persisted.known[knownId].mtime === f.mtime && getNote(knownId)) {
@@ -202,13 +233,23 @@ async function fullSync() {
       const parsed = decodeNoteFile(await b.read(f.path))
       if (!parsed) continue
       const { header, update } = parsed
-      if (seen.has(header.id)) continue // duplicate copy of a note (e.g. "Note (1).marginalia" from a sync conflict)
+      if (seen.has(header.id)) {
+        // A second copy of a note, e.g. "Note-LAPTOP.marginalia" from a sync conflict when two
+        // people saved at once: merge its edits in, then remove it once the main file has them.
+        if (getNote(header.id)) {
+          await withNoteDoc(header.id, (doc) => Y.applyUpdate(doc, update, LIBRARY_ORIGIN))
+          dirty.add(header.id)
+          extras.push(f.path)
+          refresh.add(header.id)
+        }
+        continue
+      }
       seen.add(header.id)
       const folder = folderOf(f.path)
       const prev = persisted.known[header.id]
       let localHasMore = false
       if (!getNote(header.id)) {
-        createNote({ id: header.id, title: header.title, createdAt: header.createdAt, updatedAt: header.updatedAt, folder, text: header.text })
+        createNote({ id: header.id, title: header.title, createdAt: header.createdAt, updatedAt: header.updatedAt, folder, text: header.text, ...(header.share ? { share: header.share } : {}) })
         await withNoteDoc(header.id, (doc) => Y.applyUpdate(doc, update, LIBRARY_ORIGIN))
       } else {
         await withNoteDoc(header.id, (doc) => {
@@ -221,25 +262,32 @@ async function fullSync() {
         const patch: Parameters<typeof updateNote>[1] = {}
         if (prev && folderOf(prev.path) !== folder) patch.folder = folder
         if (header.updatedAt > meta.updatedAt) Object.assign(patch, { title: header.title, updatedAt: header.updatedAt, text: header.text })
+        // Its file is back (restored by someone sharing the folder, or from a backup).
+        if (meta.trashedAt) Object.assign(patch, { trashedAt: undefined, folder })
+        // Shared live from another of your devices (or by a classmate in a shared folder): join it here too.
+        if (header.share && !meta.share) patch.share = header.share
         updateNote(header.id, patch)
       }
       persisted.known[header.id] = { path: f.path, mtime: f.mtime }
       if (localHasMore) dirty.add(header.id)
+      if (getOpenDoc(header.id)) refresh.add(header.id)
     }
 
     if (firstConnect && files.length) {
       for (const n of listNotes()) if (n.pristine && !seen.has(n.id)) await deleteNote(n.id)
     }
 
-    // Notes whose file disappeared: deleted on another device (or in Explorer).
-    // If the folder looks empty, assume it's unavailable rather than wiping notes.
+    // Notes whose file disappeared: deleted on another device, by someone sharing
+    // the folder, or in Explorer. They go to "Recently deleted", so it can be undone.
+    // If the folder looks empty, assume it's unavailable rather than removing notes.
     const fileCount = files.length
     for (const [id, k] of Object.entries(persisted.known)) {
       if (seen.has(id)) continue
       if (fileCount === 0) continue
       if (!files.some((f) => f.path === k.path)) {
         delete persisted.known[id]
-        if (getNote(id)) await deleteNote(id)
+        dirty.delete(id)
+        if (getNote(id) && !getNote(id)!.trashedAt) trashNote(id)
       }
     }
 
@@ -248,12 +296,15 @@ async function fullSync() {
     const onDisk = new Set(dirs)
     for (const f of listFolders()) if (!onDisk.has(f)) await b.mkdir(f)
 
-    // Notes that have never been written (new, or library just connected)
+    // Notes that have never been written (new, restored, or library just connected)
     for (const n of listNotes()) if (!persisted.known[n.id]) dirty.add(n.id)
 
     save()
     set({ status: 'idle', lastSync: Date.now(), error: '' })
     if (dirty.size) await flushWrites()
+    // Conflict copies, now that their edits are in the main files
+    for (const p of extras) if (!Object.values(persisted.known).some((k) => k.path === p)) await b.remove(p)
+    for (const id of refresh) scheduleWrite(id, 1500)
   } catch (e) {
     set({ status: 'error', error: e instanceof Error ? e.message : String(e) })
   }
@@ -290,7 +341,8 @@ function wire() {
 
   // Title / folder changes and deletions
   observeNoteMeta((changes) => {
-    for (const { id, deleted } of changes) {
+    for (const { id, deleted: gone } of changes) {
+      const deleted = gone || !!getNote(id)?.trashedAt
       if (deleted) {
         dirty.delete(id)
         const k = persisted.known[id]
@@ -310,7 +362,8 @@ function wire() {
   })
 
   window.addEventListener('focus', () => backend && void syncNow())
-  window.setInterval(() => backend && document.visibilityState === 'visible' && void syncNow(), 30000)
+  // Often enough to pick up a classmate's edits in a shared folder within seconds of OneDrive syncing them.
+  window.setInterval(() => backend && document.visibilityState === 'visible' && void syncNow(), 8000)
   window.addEventListener('beforeunload', () => {
     // Best effort: open notes are flushed on close; nothing async can run here.
   })
@@ -325,6 +378,7 @@ async function connect(b: LibraryBackend) {
 /** Start syncing at app launch (desktop: default folder; browser: previously chosen folder). */
 export async function startLibrary() {
   wire()
+  void purgeTrash()
   try {
     if (isDesktop()) {
       if (persisted.disabled) return

@@ -15,6 +15,8 @@ export interface LibraryBackend {
   /** All note files and all directories, recursively. */
   list(): Promise<{ files: LibraryEntry[]; dirs: string[] }>
   read(path: string): Promise<Uint8Array>
+  /** Modification time, or null if the file doesn't exist. */
+  stat(path: string): Promise<number | null>
   write(path: string, data: Uint8Array): Promise<number>
   remove(path: string): Promise<void>
   mkdir(path: string): Promise<void>
@@ -56,6 +58,11 @@ export async function desktopBackend(root: string): Promise<LibraryBackend> {
       return { files, dirs }
     },
     read: (p) => fs.readFile(abs(p)),
+    async stat(p) {
+      if (!(await fs.exists(abs(p)))) return null
+      const st = await fs.stat(abs(p))
+      return st.mtime ? new Date(st.mtime).getTime() : 0
+    },
     async write(p, data) {
       const dir = parentOf(p)
       if (dir) await fs.mkdir(abs(dir), { recursive: true })
@@ -125,6 +132,14 @@ export function browserBackend(root: Dir, label = root.name): LibraryBackend {
       const { dir, name } = split(p)
       const f = await (await (await dirAt(root, dir, false)).getFileHandle(name)).getFile()
       return new Uint8Array(await f.arrayBuffer())
+    },
+    async stat(p) {
+      const { dir, name } = split(p)
+      try {
+        return (await (await (await dirAt(root, dir, false)).getFileHandle(name)).getFile()).lastModified
+      } catch {
+        return null
+      }
     },
     async write(p, data) {
       const { dir, name } = split(p)

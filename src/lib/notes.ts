@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { IndexeddbPersistence } from 'y-indexeddb'
 import * as Y from 'yjs'
+import type { ShareInfo } from '../collab/link'
 import { VIEWER } from './mode'
 
 /**
@@ -30,6 +31,10 @@ export interface NoteMeta {
   pristine?: boolean
   /** Published to the website: its address under notes/ and when it was last published. */
   publish?: { slug: string; at: number }
+  /** In "Recently deleted" since this time (kept for 30 days, then removed for good). */
+  trashedAt?: number
+  /** Shared live through the relay (see collab/). Without a token it's view-only. */
+  share?: ShareInfo
 }
 
 const indexDoc = new Y.Doc()
@@ -55,12 +60,36 @@ export const normalizeFolder = (f: string | undefined | null) =>
     .filter(Boolean)
     .join('/')
 
+/** Every note that isn't in "Recently deleted", newest first. */
 export function listNotes(): NoteMeta[] {
-  return [...notes.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  return [...notes.values()].filter((n) => !n.trashedAt).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+/** Notes in "Recently deleted", most recently deleted first. */
+export function listTrashed(): NoteMeta[] {
+  return [...notes.values()].filter((n) => n.trashedAt).sort((a, b) => b.trashedAt! - a.trashedAt!)
+}
+
+/** Includes notes in "Recently deleted". */
 export function getNote(id: string): NoteMeta | undefined {
   return notes.get(id)
+}
+
+export const TRASH_DAYS = 30
+
+/** Move a note to "Recently deleted" (it can be restored for 30 days). */
+export function trashNote(id: string) {
+  updateNote(id, { trashedAt: Date.now() })
+}
+
+export function restoreNote(id: string) {
+  updateNote(id, { trashedAt: undefined })
+}
+
+/** Remove notes that have been in "Recently deleted" for more than 30 days. */
+export async function purgeTrash(now = Date.now()) {
+  await indexReady
+  for (const n of listTrashed()) if (now - n.trashedAt! > TRASH_DAYS * 864e5) await deleteNote(n.id)
 }
 
 export function createNote(init: Partial<NoteMeta> = {}): NoteMeta {
@@ -78,6 +107,8 @@ export function updateNote(id: string, patch: Partial<NoteMeta>) {
   if ('seed' in patch && patch.seed === undefined) delete next.seed
   if ('pristine' in patch && !patch.pristine) delete next.pristine
   if ('publish' in patch && !patch.publish) delete next.publish
+  if ('trashedAt' in patch && !patch.trashedAt) delete next.trashedAt
+  if ('share' in patch && !patch.share) delete next.share
   if ('folder' in patch) next.folder = normalizeFolder(patch.folder)
   // Avoid churn: Y.Map writes always create history.
   if (JSON.stringify(next) === JSON.stringify(current)) return
@@ -104,7 +135,7 @@ export function listFolders(): string[] {
     for (let i = 1; i <= parts.length; i++) all.add(parts.slice(0, i).join('/'))
   }
   for (const f of folders.keys()) add(f)
-  for (const n of notes.values()) add(n.folder ?? '')
+  for (const n of notes.values()) if (!n.trashedAt) add(n.folder ?? '')
   return [...all].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
 }
 
@@ -172,6 +203,7 @@ export function searchNotes(query: string): SearchHit[] {
   if (!terms.length) return []
   const hits: SearchHit[] = []
   for (const note of notes.values()) {
+    if (note.trashedAt) continue
     const title = note.title.toLowerCase()
     const text = (note.text ?? '').toLowerCase()
     const folder = (note.folder ?? '').toLowerCase()
@@ -248,6 +280,12 @@ export function useNotes(): NoteMeta[] {
   // Computed during render so it's never a render behind the index.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => listNotes(), [v])
+}
+
+export function useTrashed(): NoteMeta[] {
+  const v = useIndexVersion()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => listTrashed(), [v])
 }
 
 export function useFolders(): string[] {
