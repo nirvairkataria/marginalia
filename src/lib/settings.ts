@@ -38,8 +38,12 @@ export interface Settings {
   theme: ThemeSetting
   /** 'latex': raw LaTeX box front and centre. 'visual': Word-style typing, LaTeX hidden. */
   mathInput: 'latex' | 'visual'
-  /** A pen touching the page always draws, even when the text tool is selected. */
-  penAlwaysDraws: boolean
+  /**
+   * What the pen does while the text tool is selected: 'write' lets Windows turn
+   * handwriting into typed text (and the pen selects text like a mouse);
+   * 'ink' draws with the last-used pen.
+   */
+  penInTextMode: 'write' | 'ink'
   /** Fingers draw (instead of scrolling) while an ink tool is selected. */
   touchDraws: boolean
   /** Invert ink lightness in dark mode so black ink stays readable. */
@@ -80,7 +84,7 @@ export const DEFAULT_TOOLS: ToolPreset[] = [
 const DEFAULTS: Settings = {
   theme: 'system',
   mathInput: 'latex',
-  penAlwaysDraws: true,
+  penInTextMode: 'write',
   touchDraws: false,
   adaptInkToDark: true,
   toolbarPosition: 'top',
