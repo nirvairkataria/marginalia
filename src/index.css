@@ -781,6 +781,21 @@ button {
   touch-action: pan-x pan-y pinch-zoom;
 }
 
+/*
+ * WebView2 (the Windows app) turns pen writing over any editable text into
+ * typed text and ignores touch-action. So while an ink tool is selected the
+ * note's content doesn't take pointer input at all: the pen then lands on the
+ * page itself (not a text field), and the ink layer, which listens on the page,
+ * gets every stroke. Controls marked data-ink-ignore (graph panels, resize
+ * handles) stay clickable.
+ */
+.page.ink-active .ProseMirror {
+  pointer-events: none;
+}
+.page.ink-active .ProseMirror [data-ink-ignore] {
+  pointer-events: auto;
+}
+
 /* ---------- Canvas blocks ---------- */
 
 .canvas-block {
@@ -3255,4 +3270,131 @@ button.live-presence:hover {
 }
 .paste-choice label small {
   color: var(--ink-faint);
+}
+
+/* Touch screens and pens (tablets): bigger targets, no hover-only controls. */
+@media (pointer: coarse) {
+  .tb-btn {
+    width: 46px;
+    height: 46px;
+  }
+  .note-open {
+    padding: 11px 10px;
+  }
+  .note-title {
+    font-size: 15px;
+  }
+  .folder-row {
+    min-height: 42px;
+  }
+  .folder-open {
+    padding: 9px 8px;
+    font-size: 14.5px;
+  }
+  .note-row.active .note-delete {
+    opacity: 1;
+  }
+  .note-delete {
+    width: 36px;
+    height: 36px;
+  }
+  .note-menu-btn,
+  .sidebar-toggle,
+  .icon-action,
+  .new-note {
+    min-height: 42px;
+    min-width: 42px;
+  }
+  .note-menu-pop button,
+  .footer-btn,
+  .library-status {
+    min-height: 44px;
+  }
+  .seg button {
+    min-height: 38px;
+  }
+}
+
+/* Canvas block: full-screen button (top right) and the popup */
+.canvas-expand {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--menu-bg);
+  color: var(--ink-soft);
+  cursor: pointer;
+  opacity: 0.75;
+  pointer-events: auto;
+}
+.canvas-expand:hover {
+  opacity: 1;
+  color: var(--ink);
+}
+.canvas-expand svg,
+.canvas-fullscreen-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.canvas-controls {
+  right: 42px;
+}
+
+.canvas-fullscreen {
+  position: absolute;
+  inset: 0;
+  z-index: 24; /* under the ink toolbar and note menu */
+  background: color-mix(in srgb, var(--desk, #e9e6df) 92%, transparent);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 76px 32px 32px;
+  touch-action: none;
+}
+.canvas-fullscreen-frame {
+  position: relative;
+  background: var(--paper);
+  border-radius: 10px;
+  box-shadow: var(--shadow-menu);
+}
+.canvas-fullscreen-frame[data-background='grid'] .canvas-surface {
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.canvas-fullscreen-frame[data-background='lines'] .canvas-surface {
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px);
+  background-size: 100% 28px;
+}
+.canvas-fullscreen-frame[data-background='dots'] .canvas-surface {
+  background-image: radial-gradient(circle, var(--grid-line) 1.3px, transparent 1.4px);
+  background-size: 20px 20px;
+}
+.canvas-fullscreen-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--ink);
+  font: 600 13.5px var(--font-ui);
+  cursor: pointer;
 }

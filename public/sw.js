@@ -1,6 +1,7 @@
-/* Marginalia Viewer: network first, falling back to the cache, so the
-   installed app always gets updates when online and still opens offline. */
-const CACHE = 'marginalia-viewer-v1'
+/* Marginalia web apps (viewer at …/, editor at …/app/): network first, falling
+   back to the cache, so the installed app always gets updates when online and
+   still opens offline. Each app has its own cache (they share an origin). */
+const CACHE = new URL(self.registration.scope).pathname.endsWith('/app/') ? 'marginalia-app-v1' : 'marginalia-viewer-v1'
 
 self.addEventListener('install', (e) => {
   // The app shell, so the first offline launch works.

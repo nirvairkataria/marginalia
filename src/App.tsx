@@ -20,6 +20,7 @@ import { isViewOnly, joinFromAddress, joinShared, startBackgroundLiveSync, useLi
 import { joinLibraryFromAddress, startLibrarySync, useLibraryNoteProvider, useLibrarySync } from './collab/library'
 import { LivePresence } from './collab/LivePresence'
 import { ShareDialog } from './collab/ShareDialog'
+import { closeCanvasFullscreen } from './editor/canvasFullscreen'
 import { VIEWER } from './lib/mode'
 import { UpdateBanner } from './ui/Updates'
 import { createNote, ensureFirstNote, trashNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
@@ -135,6 +136,7 @@ export default function App() {
 
   useEffect(() => {
     if (activeId) writeLastNote(activeId)
+    return () => closeCanvasFullscreen()
   }, [activeId])
 
   // Ink shortcuts, and undo/redo when focus is outside the text editor.

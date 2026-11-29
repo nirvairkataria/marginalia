@@ -88,6 +88,20 @@ Share a note with a link (⋯ → **Share live…**) and edit it together in rea
 
 The same relay also syncs your **whole library between your own devices** (Settings → **Sync my library**): your notes and folders stay the same on another PC, your tablet and your phone, live, and merge after working offline. Add a device by scanning a QR code or pasting a link.
 
+## Tablet editor (Android, S Pen)
+
+The full editor also runs as an installable web app at **https://nirvairkataria.github.io/marginalia/app/**. It's built for tablets like the Galaxy Tab with an S Pen:
+- **S Pen:** pressure, hover and palm rejection. Holding the side button erases.
+- **Touch:** fingers scroll and pinch, with touch-sized controls.
+- **Everything else** from the desktop app works too: typing, maths, code (Python runs on the tablet), graphs and live sharing.
+
+To set it up:
+1. On your PC, open **Settings → Sync my library → Add a device…** (choose *Tablet: editor*).
+2. Scan the code with the tablet's camera and open it in Chrome.
+3. Install it with ⋮ → **Add to home screen**.
+
+Your notes then stay in sync between the PC and the tablet. It works offline and merges when you reconnect.
+
 ## Phone & tablet viewer
 
 A read-only **Marginalia Viewer** for iPhone, iPad and Android, as an installable web app hosted on GitHub Pages: **https://nirvairkataria.github.io/marginalia/** (deployed automatically from `main`).

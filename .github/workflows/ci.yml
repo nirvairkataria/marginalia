@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - name: Check stylesheet structure
+        run: node .github/scripts/check-css.mjs src/index.css
       - run: npx vite build
       - name: Typecheck the live-collaboration relay
         working-directory: sync-server

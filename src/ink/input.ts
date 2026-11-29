@@ -28,7 +28,8 @@ export function registerCanvasSurface(el: HTMLElement, surface: InkSurface) {
 }
 
 function canvasSurfaceAt(x: number, y: number): InkSurface | null {
-  for (const [el, surface] of canvasSurfaces) {
+  // Newest first: a fullscreen canvas lies on top of the canvas block it edits.
+  for (const [el, surface] of [...canvasSurfaces].reverse()) {
     if (!el.isConnected) continue
     const r = el.getBoundingClientRect()
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return surface

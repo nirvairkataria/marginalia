@@ -23,6 +23,7 @@ export function LibrarySyncSection() {
   const [error, setError] = useState('')
   const [showLink, setShowLink] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [openAs, setOpenAs] = useState<'editor' | 'viewer'>('editor')
 
   const run = async (fn: () => Promise<unknown> | unknown) => {
     setBusy(true)
@@ -42,7 +43,7 @@ export function LibrarySyncSection() {
       if (link?.trim()) await joinLibrary(link)
     })
 
-  const link = s.on ? libraryLink() : null
+  const link = s.on ? libraryLink(openAs) : null
   const status =
     s.status === 'online'
       ? `Synced${s.pending ? `, ${s.pending} note${s.pending === 1 ? '' : 's'} catching up` : ''}${s.devices.length ? ` · also open on: ${s.devices.join(', ')}` : ''}`
@@ -96,9 +97,18 @@ export function LibrarySyncSection() {
             <div className="library-add">
               <Qr text={link} />
               <div>
+                <div className="seg" role="radiogroup" aria-label="Open on the other device as">
+                  <button role="radio" aria-checked={openAs === 'editor'} className={openAs === 'editor' ? 'active' : ''} onClick={() => setOpenAs('editor')}>
+                    Tablet: editor
+                  </button>
+                  <button role="radio" aria-checked={openAs === 'viewer'} className={openAs === 'viewer' ? 'active' : ''} onClick={() => setOpenAs('viewer')}>
+                    Phone: viewer
+                  </button>
+                </div>
                 <p className="setting-hint">
-                  <strong>Tablet or phone:</strong> scan this code with the camera. <strong>Another PC:</strong> copy the link and paste it in Marginalia there
-                  (Settings → Sync my library → <em>Link to my library…</em>).
+                  <strong>Tablet or phone:</strong> scan this code with the camera, open the link in Chrome, then install it (⋮ → <em>Add to home screen</em>).{' '}
+                  {openAs === 'editor' ? 'It opens the full editor (S Pen, typing, everything), synced.' : 'It opens the read-only viewer, synced.'}{' '}
+                  <strong>Another PC:</strong> copy the link and paste it in Marginalia there (Settings → Sync my library → <em>Link to my library…</em>).
                 </p>
                 <div className="seg">
                   <button

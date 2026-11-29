@@ -48,6 +48,12 @@ export interface SurfaceOptions {
   anchors?: AnchorProvider
   /** Lighten dark ink in dark mode (off for surfaces that stay white, like PDF pages). Default true. */
   adaptToDark?: boolean
+  /**
+   * Low-latency ("desynchronized") canvas for the stroke being drawn. Default
+   * true. Off for canvas blocks: inside their clipped, rounded box some Windows
+   * GPU drivers paint a desynchronized canvas solid black, hiding the strokes.
+   */
+  lowLatency?: boolean
   /** Called after the canvases are positioned for a new viewport. */
   onViewport?: (top: number, height: number) => void
 }
@@ -99,8 +105,8 @@ export class InkSurface {
   constructor(opts: SurfaceOptions) {
     this.opts = opts
     this.map = opts.doc.getMap<Stroke>(`ink:${opts.id}`)
-    // Request a low-latency canvas for the stroke being drawn.
-    opts.live.getContext('2d', { desynchronized: true })
+    // Request a low-latency canvas for the stroke being drawn (must come before any other getContext).
+    if (opts.lowLatency !== false) opts.live.getContext('2d', { desynchronized: true })
     this.map.observe(this.onMapChange)
     addInkScope(this.map as Y.Map<unknown>)
     this.unsubscribe = subscribeSettings(() => this.requestRender())
