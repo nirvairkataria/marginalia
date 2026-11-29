@@ -67,6 +67,34 @@ function LibrarySection() {
   )
 }
 
+function CollabSection() {
+  const s = useSettings()
+  const c = s.collab
+  const set = (patch: Partial<Settings['collab']>) => updateSettings((cur) => ({ collab: { ...cur.collab, ...patch } }))
+  return (
+    <section>
+      <h3>Live collaboration</h3>
+      <div className="setting-row">
+        <span>Your name</span>
+        <input className="setting-input" value={c.name} placeholder="Shown next to your cursor" onChange={(e) => set({ name: e.target.value })} />
+        <input type="color" className="setting-color" value={c.color} onChange={(e) => set({ color: e.target.value })} aria-label="Cursor colour" title="Cursor colour" />
+      </div>
+      {!VIEWER && (
+        <>
+          <div className="setting-row">
+            <span>Relay address</span>
+            <input className="setting-input" value={c.server} placeholder="marginalia-relay.you.workers.dev" spellCheck={false} onChange={(e) => set({ server: e.target.value })} />
+          </div>
+          <p className="setting-hint">
+            To share notes live (note menu ⋯ → <em>Share live</em>), deploy the free relay in <code>sync-server/</code> to your Cloudflare account once (see{' '}
+            <code>docs/COLLABORATION.md</code>) and paste its address here. Only needed for sharing: joining a link someone sent you works without it.
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
+
 export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useSettings()
   const ref = useRef<HTMLDialogElement>(null)
@@ -89,6 +117,8 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
         </header>
 
         <LibrarySection />
+
+        <CollabSection />
 
         <section>
           <h3>Appearance</h3>

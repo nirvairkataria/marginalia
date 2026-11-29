@@ -24,6 +24,16 @@ export interface SiteSettings {
   folder?: string
 }
 
+export interface CollabSettings {
+  /** Address of your relay (a Cloudflare Worker), e.g. marginalia-relay.you.workers.dev */
+  server: string
+  /** Shown to the people you share with, next to your cursor */
+  name: string
+  color: string
+}
+
+const CURSOR_COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#c2255c', '#7048e8', '#0c8599', '#e67700']
+
 export interface Settings {
   theme: ThemeSetting
   /** 'latex': raw LaTeX box front and centre. 'visual': Word-style typing, LaTeX hidden. */
@@ -41,6 +51,7 @@ export interface Settings {
   penButton2: PenButtonAction
   tools: ToolPreset[]
   site: SiteSettings
+  collab: CollabSettings
   /** null = text tool */
   activeToolId: string | null
   /** Tool used when a pen touches down while the text tool is active */
@@ -77,6 +88,7 @@ const DEFAULTS: Settings = {
   penButton2: 'lasso',
   tools: DEFAULT_TOOLS,
   site: { title: 'My notes', target: 'github', repo: '', branch: 'main', baseUrl: '' },
+  collab: { server: '', name: '', color: CURSOR_COLORS[Math.floor(Math.random() * CURSOR_COLORS.length)] },
   activeToolId: null,
   lastInkToolId: 'pen-black',
 }

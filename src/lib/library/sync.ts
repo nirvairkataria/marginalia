@@ -157,7 +157,7 @@ async function writeNote(id: string, snapshot?: Uint8Array) {
   const update = snapshot ? (theirs ? Y.mergeUpdates([snapshot, theirs]) : snapshot) : await withNoteDoc(id, (doc) => Y.encodeStateAsUpdate(doc))
   const m = getNote(id) ?? meta
   const path = desiredPath(id, m.title, m.folder ?? '', takenPaths(id))
-  const bytes = encodeNoteFile({ id, title: m.title, createdAt: m.createdAt, updatedAt: m.updatedAt, text: m.text, folder: m.folder ?? '' }, update)
+  const bytes = encodeNoteFile({ id, title: m.title, createdAt: m.createdAt, updatedAt: m.updatedAt, text: m.text, folder: m.folder ?? '', ...(m.share ? { share: m.share } : {}) }, update)
   const mtime = await b.write(path, bytes)
   const old = persisted.known[id]?.path
   if (old && old !== path) await b.remove(old)
@@ -249,7 +249,7 @@ async function fullSync() {
       const prev = persisted.known[header.id]
       let localHasMore = false
       if (!getNote(header.id)) {
-        createNote({ id: header.id, title: header.title, createdAt: header.createdAt, updatedAt: header.updatedAt, folder, text: header.text })
+        createNote({ id: header.id, title: header.title, createdAt: header.createdAt, updatedAt: header.updatedAt, folder, text: header.text, ...(header.share ? { share: header.share } : {}) })
         await withNoteDoc(header.id, (doc) => Y.applyUpdate(doc, update, LIBRARY_ORIGIN))
       } else {
         await withNoteDoc(header.id, (doc) => {
@@ -264,6 +264,8 @@ async function fullSync() {
         if (header.updatedAt > meta.updatedAt) Object.assign(patch, { title: header.title, updatedAt: header.updatedAt, text: header.text })
         // Its file is back (restored by someone sharing the folder, or from a backup).
         if (meta.trashedAt) Object.assign(patch, { trashedAt: undefined, folder })
+        // Shared live from another of your devices (or by a classmate in a shared folder): join it here too.
+        if (header.share && !meta.share) patch.share = header.share
         updateNote(header.id, patch)
       }
       persisted.known[header.id] = { path: f.path, mtime: f.mtime }

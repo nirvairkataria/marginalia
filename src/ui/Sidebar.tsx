@@ -18,6 +18,8 @@ interface Props {
   /** Viewer: open .marginalia files / a library .zip */
   onOpenFiles?: () => void
   onDelete: (note: NoteMeta) => void
+  /** Join a note someone shared live (paste a link) */
+  onJoin?: () => void
   onSettings: () => void
   onImport?: (folder: string, files?: File[]) => void
 }
@@ -47,7 +49,7 @@ export function relativeTime(ts: number): string {
 const leaf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
-export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSettings, onImport, onOpenFiles }: Props) {
+export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSettings, onImport, onOpenFiles, onJoin }: Props) {
   const folders = useFolders()
   const runnerOpen = useRunner().open
   const [query, setQuery] = useState('')
@@ -269,6 +271,11 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
       </div>
       {onOpenFiles ? (
         <div className="sidebar-actions">
+          {onJoin && (
+            <button className="icon-action" title="Open a share link someone sent you" onClick={onJoin}>
+              ⇄
+            </button>
+          )}
           <button className="new-note" onClick={onOpenFiles} title="Open .marginalia notes (or a .zip of your library) from OneDrive, Files…">
             <span aria-hidden>⇪</span> Open notes
           </button>
@@ -281,6 +288,11 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
         <button className="icon-action" title="New folder" onClick={() => (setCurrentFolder(''), setEditing({ mode: 'new', path: '' }))}>
           ⊞
         </button>
+        {onJoin && (
+          <button className="icon-action" title="Join a note someone shared with you (paste the link)" onClick={onJoin}>
+            ⇄
+          </button>
+        )}
         {onImport && (
           <button className="icon-action" title="Import Markdown files, PDFs or images (or drop them here)" onClick={() => onImport(currentFolder)}>
             ⇪

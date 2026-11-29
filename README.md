@@ -82,7 +82,9 @@ How it behaves:
 - **Checks:** the app checks the folder every few seconds while open.
 - **Undo:** each person's undo only undoes their own changes.
 
-Live collaboration (seeing each other type, with cursors) uses a free Cloudflare relay instead; see [docs/COLLABORATION.md](docs/COLLABORATION.md).
+## Live collaboration
+
+Share a note with a link (⋯ → **Share live…**) and edit it together in real time: text, maths, graphs and ink, with everyone's cursors. It works offline and merges when you reconnect. A view-only link opens live in the phone viewer. Everything is end-to-end encrypted, and it runs on your own relay on Cloudflare's free plan, deployed once in about five minutes: see [docs/COLLABORATION.md](docs/COLLABORATION.md).
 
 ## Phone & tablet viewer
 

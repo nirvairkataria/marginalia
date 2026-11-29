@@ -5,7 +5,7 @@ import { exportMarkdown } from '../export/markdown'
 import { printNote } from '../export/print'
 
 /** The ⋯ menu at the top right of a note: export (and later, publish). */
-export function NoteMenu({ editor, doc, title, pageRef, onPublish }: { editor: Editor | null; doc: Y.Doc | null; title: string; pageRef: React.RefObject<HTMLDivElement | null>; onPublish?: () => void }) {
+export function NoteMenu({ editor, doc, title, pageRef, onPublish, onShare }: { editor: Editor | null; doc: Y.Doc | null; title: string; pageRef: React.RefObject<HTMLDivElement | null>; onPublish?: () => void; onShare?: () => void }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -38,6 +38,18 @@ export function NoteMenu({ editor, doc, title, pageRef, onPublish }: { editor: E
       </button>
       {open && ready && (
         <div className="note-menu-pop" role="menu">
+          {onShare && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onShare()
+              }}
+            >
+              <strong>Share live…</strong>
+              <small>Edit together in real time, with a link</small>
+            </button>
+          )}
           {onPublish && (
             <button
               role="menuitem"

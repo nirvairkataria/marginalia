@@ -1,3 +1,5 @@
+import type { ShareInfo } from '../../collab/link'
+
 /**
  * `.marginalia` note file:
  *
@@ -20,6 +22,8 @@ export interface FileHeader {
   text?: string
   /** Folder in the library (also implied by the file's location; kept for viewers that only see the file). */
   folder?: string
+  /** Live sharing (relay, room, key, and the edit token if you can edit), so your other devices join too. */
+  share?: ShareInfo
 }
 
 const enc = new TextEncoder()

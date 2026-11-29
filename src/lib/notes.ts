@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { IndexeddbPersistence } from 'y-indexeddb'
 import * as Y from 'yjs'
+import type { ShareInfo } from '../collab/link'
 import { VIEWER } from './mode'
 
 /**
@@ -32,6 +33,8 @@ export interface NoteMeta {
   publish?: { slug: string; at: number }
   /** In "Recently deleted" since this time (kept for 30 days, then removed for good). */
   trashedAt?: number
+  /** Shared live through the relay (see collab/). Without a token it's view-only. */
+  share?: ShareInfo
 }
 
 const indexDoc = new Y.Doc()
@@ -105,6 +108,7 @@ export function updateNote(id: string, patch: Partial<NoteMeta>) {
   if ('pristine' in patch && !patch.pristine) delete next.pristine
   if ('publish' in patch && !patch.publish) delete next.publish
   if ('trashedAt' in patch && !patch.trashedAt) delete next.trashedAt
+  if ('share' in patch && !patch.share) delete next.share
   if ('folder' in patch) next.folder = normalizeFolder(patch.folder)
   // Avoid churn: Y.Map writes always create history.
   if (JSON.stringify(next) === JSON.stringify(current)) return

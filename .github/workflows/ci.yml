@@ -24,6 +24,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npx vite build
+      - name: Typecheck the live-collaboration relay
+        working-directory: sync-server
+        run: npm ci && npm run typecheck
 
   windows:
     name: Windows installer
