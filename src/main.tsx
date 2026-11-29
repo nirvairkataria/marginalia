@@ -4,7 +4,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
-import { VIEWER } from './lib/mode'
+import { VIEWER, WEBAPP } from './lib/mode'
 
 // MathLive renders with the KaTeX fonts already loaded by katex.min.css.
 MathfieldElement.fontsDirectory = null
@@ -16,11 +16,11 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-// Viewer (phone/tablet web app): installable and usable offline.
-if (VIEWER) {
+// Viewer and tablet editor (web apps): installable and usable offline.
+if (VIEWER || WEBAPP) {
   const link = document.createElement('link')
   link.rel = 'manifest'
-  link.href = `${import.meta.env.BASE_URL}manifest.webmanifest`
+  link.href = `${import.meta.env.BASE_URL}${WEBAPP ? 'manifest-app.webmanifest' : 'manifest.webmanifest'}`
   document.head.appendChild(link)
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`)

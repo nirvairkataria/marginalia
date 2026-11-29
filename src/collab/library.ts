@@ -4,7 +4,7 @@ import { deleteNote, getIndexDoc, getNote, getOpenDoc, indexReady, listNotes, ob
 import { VIEWER } from '../lib/mode'
 import { getSettings } from '../lib/settings'
 import { newKey, randomId } from './crypto'
-import { normalizeServer, parseShareLink, shareLink, type ShareInfo } from './link'
+import { DEFAULT_APP_URL, DEFAULT_VIEWER_URL, normalizeServer, parseShareLink, shareLink, type ShareInfo } from './link'
 import { forgetRoom, LiveProvider } from './provider'
 
 /**
@@ -304,9 +304,13 @@ export function disableLibrarySync() {
   set({ on: false, server: '', status: 'off', pending: 0, devices: [], error: '' })
 }
 
-/** Link for adding another device (contains the library's secret: treat it like a password). */
-export function libraryLink(): string | null {
-  return persisted.info ? shareLink(persisted.info, true, undefined, 'library') : null
+/**
+ * Link for adding another device (contains the library's secret: treat it like
+ * a password). 'editor' opens the full editor web app (tablets, other
+ * browsers); 'viewer' the read-only viewer (phones). The desktop app accepts both.
+ */
+export function libraryLink(open: 'editor' | 'viewer' = 'editor'): string | null {
+  return persisted.info ? shareLink(persisted.info, true, open === 'editor' ? DEFAULT_APP_URL : DEFAULT_VIEWER_URL, 'library') : null
 }
 
 /** Live sync of the open note between your devices while it's open. */

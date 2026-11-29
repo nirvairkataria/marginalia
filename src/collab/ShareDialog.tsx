@@ -110,7 +110,7 @@ export function ShareDialog({ open, onClose, note, live, onOpenSettings }: { ope
           <>
             <section>
               <h3>Links</h3>
-              {owner && <CopyLink label="Can edit" hint="Send this to people you want to write with you." url={shareLink(share, true)} />}
+              {owner && <CopyLink label="Can edit" hint="Send this to people you want to write with you. It opens the editor in any browser (tablets too); in the desktop app, paste it with ⇄." url={shareLink(share, true)} />}
               <CopyLink
                 label="Can view"
                 hint="Opens in the Marginalia Viewer (phones too) and updates live, but can’t change the note."

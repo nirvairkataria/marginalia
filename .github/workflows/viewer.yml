@@ -1,7 +1,9 @@
 name: Phone viewer (GitHub Pages)
 
-# Builds the read-only viewer (an installable web app) and publishes it to
-# GitHub Pages at https://<owner>.github.io/<repo>/ whenever main changes.
+# Builds the two installable web apps and publishes them to GitHub Pages
+# whenever main changes:
+#   https://<owner>.github.io/<repo>/      read-only viewer (phones)
+#   https://<owner>.github.io/<repo>/app/  full editor (tablets, e.g. with an S Pen)
 
 on:
   push:
@@ -32,6 +34,11 @@ jobs:
         env:
           VITE_VIEWER: '1'
           VITE_BASE: /${{ github.event.repository.name }}/
+      - name: Build the editor web app
+        run: npx vite build --outDir dist/app --emptyOutDir
+        env:
+          VITE_WEBAPP: '1'
+          VITE_BASE: /${{ github.event.repository.name }}/app/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
