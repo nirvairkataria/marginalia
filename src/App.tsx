@@ -174,7 +174,10 @@ export default function App() {
     input.click()
   }
 
-  const pageClass = ['page', inkTool ? `ink-active ink-${inkTool.kind}` : '', inkTool && settings.touchDraws ? 'touch-draws' : ''].filter(Boolean).join(' ')
+  // Windows (and Android) turn pen writing over editable text into typed text unless
+  // touch-action says otherwise: switch that off whenever the pen is meant to ink.
+  const penInks = !!inkTool || settings.penInTextMode === 'ink'
+  const pageClass = ['page', inkTool ? `ink-active ink-${inkTool.kind}` : '', inkTool && settings.touchDraws ? 'touch-draws' : '', penInks ? 'no-handwriting' : ''].filter(Boolean).join(' ')
 
   return (
     <div className={`app${sidebarOpen ? '' : ' sidebar-collapsed'}${VIEWER ? ' viewer' : ''}`}>

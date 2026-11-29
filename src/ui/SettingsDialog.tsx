@@ -23,7 +23,7 @@ const BUTTON_OPTIONS: { value: PenButtonAction; label: string }[] = [
   { value: 'none', label: 'Off' },
 ]
 
-function Toggle({ name, label, hint }: { name: 'penAlwaysDraws' | 'touchDraws' | 'adaptInkToDark'; label: string; hint: string }) {
+function Toggle({ name, label, hint }: { name: 'touchDraws' | 'adaptInkToDark'; label: string; hint: string }) {
   const s = useSettings()
   return (
     <label className="setting-toggle">
@@ -147,7 +147,14 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
         {!VIEWER && (
         <section>
             <h3>Pen &amp; touch</h3>
-            <Toggle name="penAlwaysDraws" label="Pen always draws" hint="Writing with a pen inks even when the text tool is selected. The mouse keeps editing text." />
+            <div className="setting-row">
+              <span>Pen with the text tool</span>
+              <Choice name="penInTextMode" value={s.penInTextMode} options={[{ value: 'write', label: 'Writes text' }, { value: 'ink', label: 'Draws' }]} />
+            </div>
+            <p className="setting-hint">
+              <em>Writes text</em>: with the text tool (Ⅰ) selected, handwriting becomes typed text (Windows&rsquo; pen handwriting) and the pen selects text. With a pen,
+              highlighter, eraser or lasso selected, the pen always draws and is never turned into text.
+            </p>
             <Toggle name="touchDraws" label="Fingers draw" hint="When off, fingers scroll and pinch while an ink tool is selected (recommended with an active pen)." />
             <div className="setting-row">
               <span>Side button</span>

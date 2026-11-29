@@ -8,8 +8,11 @@ import type { ToolPreset } from './types'
  * - With an ink tool selected, pen and mouse draw; fingers scroll (unless
  *   "fingers draw" is on). Touch is ignored right after pen activity (palm
  *   rejection).
- * - With the text tool selected, a pen still draws if "pen always draws" is
- *   on; the mouse edits text as usual.
+ * - With the text tool selected, the pen writes text by default (Windows
+ *   handwriting-to-text, and it selects text like a mouse), or draws if
+ *   "Pen with the text tool: Draws" is chosen. The mouse edits text as usual.
+ *   Whenever the pen inks, the page's touch-action excludes "handwriting" so
+ *   the OS doesn't turn strokes into text.
  * - The pen's eraser end always erases. Side (barrel) buttons switch tool while
  *   held: by default the main button erases and the second one lassos.
  * - Pen tip inside a lasso selection drags it, whatever tool is active.
@@ -89,7 +92,7 @@ function toolFor(e: PointerEvent): ToolPreset | null {
   if (hw) return hw
   const tool = activeTool(s)
   if (tool) return tool
-  if (e.pointerType === 'pen' && s.penAlwaysDraws) {
+  if (e.pointerType === 'pen' && s.penInTextMode === 'ink') {
     return s.tools.find((t) => t.id === s.lastInkToolId) ?? s.tools.find((t) => t.kind === 'pen') ?? null
   }
   return null
@@ -102,7 +105,10 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   let penNearTimer = 0
   let lastSideButton = 0
 
-  const penNear = () => {
+  const penNear = (e: PointerEvent) => {
+    // Only while the pen is about to ink: with the text tool (and "pen writes text"),
+    // leave touch-action alone so Windows handwriting-to-text still works.
+    if (!toolFor(e)) return
     lastPen = performance.now()
     page.classList.add('pen-near')
     window.clearTimeout(penNearTimer)
@@ -110,7 +116,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   }
 
   const onDown = (e: PointerEvent) => {
-    if (e.pointerType === 'pen') penNear()
+    if (e.pointerType === 'pen') penNear(e)
     if ((e.target as HTMLElement).closest('[data-ink-ignore]')) return
     const s = getSettings()
     if (e.pointerType === 'touch') {
@@ -146,7 +152,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   }
 
   const onMove = (e: PointerEvent) => {
-    if (e.pointerType === 'pen') penNear()
+    if (e.pointerType === 'pen') penNear(e)
     if (active && e.pointerId === active.id) {
       e.preventDefault()
       const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []

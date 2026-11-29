@@ -771,6 +771,16 @@ button {
   touch-action: none;
 }
 
+/*
+ * Pen handwriting-to-text (Windows Ink in WebView2/Edge, stylus handwriting on
+ * Android) only starts where touch-action allows "handwriting", which "auto"
+ * does. While the pen should ink, allow scrolling and pinch but not that.
+ * :where() keeps this from overriding elements that set their own touch-action.
+ */
+:where(.page.no-handwriting, .page.no-handwriting *) {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
 /* ---------- Canvas blocks ---------- */
 
 .canvas-block {
