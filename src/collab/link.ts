@@ -29,15 +29,19 @@ export function normalizeServer(s: string): string {
     .toLowerCase()
 }
 
-export function shareLink(info: ShareInfo, canEdit: boolean, base = DEFAULT_VIEWER_URL): string {
+/** `kind` 'join' = one shared note; 'library' = link another of your own devices to your whole library. */
+export type LinkKind = 'join' | 'library'
+
+export function shareLink(info: ShareInfo, canEdit: boolean, base = DEFAULT_VIEWER_URL, kind: LinkKind = 'join'): string {
   const parts = [info.server, info.room, info.key]
   if (canEdit && info.token) parts.push(info.token)
-  return `${base.replace(/#.*$/, '')}#join=${parts.map(encodeURIComponent).join('~')}`
+  return `${base.replace(/#.*$/, '')}#${kind}=${parts.map(encodeURIComponent).join('~')}`
 }
 
-/** Accepts a full link, or just the part after #join= */
-export function parseShareLink(text: string): ShareInfo | null {
-  const m = text.trim().match(/(?:#|^)join=([^#\s]+)/) ?? text.trim().match(/^([^\s~]+~[^\s~]+~[^\s~]+(?:~[^\s~]+)?)$/)
+/** Accepts a full link, or just the part after #join= (or #library=) */
+export function parseShareLink(text: string, kind: LinkKind = 'join'): ShareInfo | null {
+  const t = text.trim()
+  const m = t.match(new RegExp(`(?:#|^)${kind}=([^#\\s]+)`)) ?? (/[#=]/.test(t) ? null : t.match(/^([^\s~]+~[^\s~]+~[^\s~]+(?:~[^\s~]+)?)$/))
   if (!m) return null
   const [server, room, key, token] = m[1].split('~').map(decodeURIComponent)
   if (!server || !/^[A-Za-z0-9_-]{16,64}$/.test(room ?? '') || !/^[A-Za-z0-9_-]{43}$/.test(key ?? '')) return null

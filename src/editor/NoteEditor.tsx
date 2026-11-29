@@ -26,6 +26,8 @@ function deriveTitle(editor: Editor): string {
 export function NoteEditor({ noteId, ydoc, onReady, live, readOnly }: { noteId: string; ydoc: Y.Doc; onReady?: (editor: Editor | null) => void; live?: LiveProvider | null; readOnly?: boolean }) {
   const titleTimer = useRef<number | undefined>(undefined)
   const seeding = useRef(false)
+  /** Title/search-text update waiting to run (run right away if the note is closed first). */
+  const pendingMeta = useRef<(() => void) | null>(null)
 
   const editor = useEditor(
     {
@@ -48,9 +50,12 @@ export function NoteEditor({ noteId, ydoc, onReady, live, readOnly }: { noteId: 
         const remote = transaction.getMeta(ySyncPluginKey)?.isChangeOrigin || transaction.getMeta('addToHistory') === false
         if (!seeding.current && !remote && getNote(noteId)?.pristine) updateNote(noteId, { pristine: false })
         window.clearTimeout(titleTimer.current)
-        titleTimer.current = window.setTimeout(() => {
+        const flush = () => {
+          pendingMeta.current = null
           updateNote(noteId, { title: deriveTitle(editor), text: editor.getText({ blockSeparator: '\n' }).slice(0, SEARCH_TEXT_LIMIT), updatedAt: Date.now() })
-        }, 400)
+        }
+        pendingMeta.current = flush
+        titleTimer.current = window.setTimeout(flush, 400)
       },
     },
     [ydoc, noteId, live, readOnly],
@@ -68,7 +73,10 @@ export function NoteEditor({ noteId, ydoc, onReady, live, readOnly }: { noteId: 
 
   useEffect(() => {
     ensureLanguageDatalist()
-    return () => window.clearTimeout(titleTimer.current)
+    return () => {
+      window.clearTimeout(titleTimer.current)
+      pendingMeta.current?.()
+    }
   }, [])
 
   return <EditorContent editor={editor} className="editor-host" />

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { chooseLibraryFolder, disconnectLibrary, enableDesktopLibrary, libraryAvailable, syncNow, useLibrary } from '../lib/library/sync'
 import { isDesktop } from '../lib/library/backends'
+import { LibrarySyncSection } from '../collab/LibrarySyncSection'
 import { VIEWER } from '../lib/mode'
 import { updateSettings, useSettings, type PenButtonAction, type Settings } from '../lib/settings'
 
@@ -119,6 +120,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
         <LibrarySection />
 
         <CollabSection />
+        <LibrarySyncSection />
 
         <section>
           <h3>Appearance</h3>
