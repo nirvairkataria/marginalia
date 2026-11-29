@@ -17,7 +17,7 @@ import { importFiles, IMPORT_ACCEPT } from './lib/importers'
 import { openNoteFiles, NOTE_FILE_ACCEPT } from './lib/libraryImport'
 import { startLibrary } from './lib/library/sync'
 import { VIEWER } from './lib/mode'
-import { createNote, deleteNote, ensureFirstNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
+import { createNote, ensureFirstNote, trashNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
 
 /**
  * The page is an infinite vertical strip with a FIXED width. Fixed width means
@@ -122,9 +122,9 @@ export default function App() {
   }, [])
 
   const handleDelete = async (note: NoteMeta) => {
-    if (!window.confirm(`Delete “${note.title}”? This cannot be undone.`)) return
+    // Undoable: the note goes to "Recently deleted" in the sidebar for 30 days.
     if (note.id === activeId) setActiveId(null)
-    await deleteNote(note.id)
+    trashNote(note.id)
   }
 
   const insertCanvas = useCallback(() => {

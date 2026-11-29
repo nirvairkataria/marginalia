@@ -52,7 +52,7 @@ Marginalia combines a structured, StemPad-style note editor (inline LaTeX, displ
 - **Run code.** ▶ Run (or **Shift+Enter**) on a Python or JavaScript block. Python runs offline in a bundled interpreter (Pyodide); numpy, matplotlib and other packages download on first import. Output, including plots, appears in a side panel and is never saved into the note.
 - **Code blocks.** Syntax highlighting, auto-indent, bracket matching, Tab indents, and a language picker. **Ctrl+Enter** exits the block.
 - **Infinite page.** One continuous, fixed-width page (8.5in wide) with no page breaks. Fixed width keeps future ink annotations anchored exactly and lets a later PDF export slice the strip into pages cleanly.
-- **Library folder (backup + sync).** Every note is also saved as a `.marginalia` file in a folder (desktop default: `Documents\Marginalia`; change it in Settings). Folders in the sidebar are folders on disk. Put the library in OneDrive/Dropbox to back up and use several computers: edits from different devices merge instead of overwriting. Moving or deleting files in Explorer moves or deletes the notes.
+- **Library folder (backup + sync).** Every note is also saved as a `.marginalia` file in a folder (desktop default: `Documents\Marginalia`; change it in Settings). Folders in the sidebar are folders on disk. Put the library in OneDrive/Dropbox to back up and use several computers: edits from different devices merge instead of overwriting. Moving or deleting files in Explorer moves or deletes the notes. Deleted notes (whoever deleted them) stay in **Recently deleted** at the bottom of the sidebar for 30 days.
 - **Import.** The ⇪ button (or dropping files on the sidebar) imports:
   - **Markdown** (`.md`) files as notes, with `$…$`, `$$…$$`, `\(…\)`, `\[…\]` maths, code, checklists and tables;
   - **PDFs** (lecture slides, papers) as notes of annotatable pages, with their text searchable;
@@ -66,6 +66,23 @@ Marginalia combines a structured, StemPad-style note editor (inline LaTeX, displ
 - **Tables** (`/table`, or Markdown tables), with resizable columns.
 - **Folders and search.** Organise notes into folders (e.g. one per course), drag notes between them, and search titles and full text (Ctrl+K).
 - Light and dark themes (system, or forced in Settings). Ink adapts so black ink stays readable on dark paper.
+
+## Sharing notes with classmates (shared folder)
+
+Collaborate on notes with no server, through a shared OneDrive folder. Edits are merged, never overwritten, though they aren't live: they arrive as fast as OneDrive syncs, usually within seconds to a minute.
+
+1. Inside your library folder (e.g. `Documents\Marginalia` in OneDrive), make a folder for the shared notes, e.g. `PHYS 2010 group`.
+2. In OneDrive, right-click it → **Share**, and invite your classmates with **Can edit**.
+3. Each classmate opens the invite and chooses **Add shortcut to My files**, then moves that shortcut into *their own* Marginalia library folder (in OneDrive on the web: select it → *Move to* → `Marginalia`). On Windows it appears as a normal folder.
+4. The shared folder now shows in everyone's sidebar. Anything put in it is shared; everything else stays private.
+
+How it behaves:
+- **Editing at the same time:** each person's app merges the other's saved changes before saving, and merges and removes the conflict copies OneDrive sometimes makes (`Note-LAPTOP.marginalia`). Text, ink and graphs all merge.
+- **Deleting:** if someone deletes a shared note, it goes to *Recently deleted* for everyone, so it can be restored for 30 days.
+- **Checks:** the app checks the folder every few seconds while open.
+- **Undo:** each person's undo only undoes their own changes.
+
+Live collaboration (seeing each other type, with cursors) uses a free Cloudflare relay instead; see [docs/COLLABORATION.md](docs/COLLABORATION.md).
 
 ## Phone & tablet viewer
 

@@ -57,7 +57,11 @@ function LibrarySection() {
       <p className="setting-hint">
         Every note is saved as a <code>.marginalia</code> file in this folder, and folders in the sidebar are folders on disk. Put it in OneDrive (or Dropbox, Google
         Drive…) to back up your notes and use them on several computers: edits from different devices are merged, not overwritten. Moving or deleting files in
-        Explorer moves or deletes the notes.
+        Explorer moves or deletes the notes (deleted notes stay in <em>Recently deleted</em> for 30 days).
+      </p>
+      <p className="setting-hint">
+        <strong>Sharing with classmates:</strong> share a folder inside this one from OneDrive with <em>Can edit</em>. Each classmate adds it to their OneDrive
+        (<em>Add shortcut to My files</em>) and moves the shortcut into their own Marginalia folder. Notes in it are then shared, and everyone&rsquo;s edits merge.
       </p>
     </section>
   )
