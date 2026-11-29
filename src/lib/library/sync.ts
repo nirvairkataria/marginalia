@@ -450,6 +450,12 @@ export async function enableDesktopLibrary() {
   await startLibrary()
 }
 
+/** Save pending edits to the library folder now (e.g. before restarting to update). */
+export async function flushLibraryNow() {
+  window.clearTimeout(writeTimer)
+  if (backend && dirty.size) await flushWrites()
+}
+
 export const libraryAvailable = () => isDesktop() || canPickBrowserFolder()
 
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__marginaliaLibrary = { connectLibraryHandle: (h: FileSystemDirectoryHandle) => connectLibraryHandle(h), syncNow: () => syncNow() }

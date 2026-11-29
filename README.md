@@ -169,3 +169,6 @@ npm run app:build
 ### Downloading a build without setting up Rust
 
 Every push to `main` builds the Windows installer in GitHub Actions and publishes it to the [**Latest build**](../../releases/tag/latest) pre-release. Download the `.exe` (or `.msi`) from there. The installer is unsigned for now, so Windows SmartScreen will ask you to confirm with *More info → Run anyway*.
+
+The app **updates itself** from that release once the signing key is set up (one time, about 5 minutes): see [docs/UPDATES.md](docs/UPDATES.md).
+
