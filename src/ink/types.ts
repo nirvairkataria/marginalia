@@ -48,6 +48,8 @@ export interface ToolPreset {
   penType: PenType
   pressure: boolean
   eraserMode: 'stroke' | 'area'
+  /** Highlighter only: a stroke that runs along typed text highlights that text instead of inking. Default on. */
+  smartText?: boolean
 }
 
 export const INK_ORIGIN = 'marginalia-ink'

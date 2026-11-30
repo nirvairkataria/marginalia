@@ -3454,3 +3454,158 @@ button.live-presence:hover {
   background: var(--accent);
   pointer-events: none;
 }
+
+/* Smart highlighter: let the text be hit-tested for a moment while an ink tool is selected */
+.page.ink-active.hit-test .ProseMirror {
+  pointer-events: auto;
+}
+
+/* Text highlights (text bar and smart highlighter) */
+.ProseMirror mark {
+  color: inherit;
+  background-color: rgba(255, 212, 0, 0.4);
+  border-radius: 2px;
+  padding: 0 1px;
+  margin: 0 -1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Text formatting bar (text tool only): under a top toolbar, above a bottom one */
+.text-bar {
+  position: absolute;
+  z-index: 24;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 100px);
+  font-family: var(--font-ui);
+}
+.text-bar.pos-top {
+  top: 66px;
+}
+.text-bar.pos-bottom {
+  bottom: 70px;
+}
+.text-bar.pos-left,
+.text-bar.pos-right {
+  top: 10px;
+}
+@media (pointer: coarse) {
+  .text-bar.pos-top {
+    top: 74px;
+  }
+  .text-bar.pos-bottom {
+    bottom: 78px;
+  }
+}
+.tx-row {
+  gap: 4px;
+  padding: 4px 6px;
+}
+.tx-font,
+.tx-size {
+  height: 32px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 13px var(--font-ui);
+  padding: 0 6px;
+}
+.tx-font {
+  width: 140px;
+}
+.tx-size {
+  width: 58px;
+  font-variant-numeric: tabular-nums;
+}
+.tx-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  font: 15px Georgia, serif;
+  color: var(--ink);
+}
+.tx-a {
+  font: 600 15px var(--font-ui);
+  margin-top: -6px;
+}
+.tx-marker {
+  width: 17px;
+  height: 17px;
+  margin-top: -6px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.tx-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  height: 4px;
+  border-radius: 2px;
+}
+.tx-pick {
+  position: relative;
+}
+.tx-pop-anchor {
+  position: absolute;
+  top: 100%;
+  width: 0;
+}
+.text-bar.pos-bottom .tx-pop-anchor {
+  top: 0;
+}
+.tx-pop {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
+}
+.text-bar.pos-bottom .tx-pop {
+  top: auto;
+  bottom: 8px;
+}
+.tx-clear {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: none;
+  color: var(--ink);
+  font: 12.5px var(--font-ui);
+  cursor: pointer;
+}
+.tx-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 24px);
+  gap: 6px;
+}
+.tx-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  padding: 0;
+  cursor: pointer;
+}
+.tx-custom {
+  position: relative;
+  overflow: hidden;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+.tx-custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
