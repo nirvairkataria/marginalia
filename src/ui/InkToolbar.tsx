@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { selectionSurface } from '../ink/surface'
 import { PEN_TYPES, type ToolKind, type ToolPreset } from '../ink/types'
 import { redo, undo } from '../ink/undo'
-import { adaptColor } from '../ink/render'
+import { adaptColor, DEFAULT_SENSITIVITY } from '../ink/render'
 import { isDark, newToolId, updateSettings, useSettings } from '../lib/settings'
 import { CanvasIcon, PlusIcon, RedoIcon, TextIcon, ToolIcon, UndoIcon } from './icons'
 
@@ -233,7 +233,7 @@ function ToolEditor({ tool, canDelete, onChange, onDelete, onDuplicate }: { tool
             <span className="tb-label">Pen type</span>
             <div className="tb-seg">
               {PEN_TYPES.map((p) => (
-                <button key={p.id} className={p.id === tool.penType ? 'active' : ''} onClick={() => onChange({ penType: p.id })}>
+                <button key={p.id} className={p.id === tool.penType ? 'active' : ''} onClick={() => onChange({ penType: p.id, sensitivity: undefined })}>
                   {p.label}
                 </button>
               ))}
@@ -243,6 +243,21 @@ function ToolEditor({ tool, canDelete, onChange, onDelete, onDuplicate }: { tool
             <input type="checkbox" checked={tool.pressure} onChange={(e) => onChange({ pressure: e.target.checked })} />
             <span>Pressure sensitive</span>
           </label>
+          {tool.pressure && (
+            <label className="tb-field tb-slider" title="How much pressing harder makes the line thicker">
+              <span>Sensitivity</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={tool.sensitivity ?? DEFAULT_SENSITIVITY[tool.penType]}
+                onChange={(e) => onChange({ sensitivity: Number(e.target.value) })}
+                aria-label="Pressure sensitivity"
+              />
+              <output>{Math.round((tool.sensitivity ?? DEFAULT_SENSITIVITY[tool.penType]) * 100)}%</output>
+            </label>
+          )}
           <label className="tb-field tb-slider">
             <span>Opacity</span>
             <input type="range" min={0.1} max={1} step={0.05} value={tool.opacity} onChange={(e) => onChange({ opacity: Number(e.target.value) })} />
@@ -369,7 +384,7 @@ function StrokePreview({ tool }: { tool: ToolPreset }) {
       ctx.globalAlpha = tool.opacity
       ctx.fillStyle = adaptColor(tool.color, dark)
       ctx.fill(
-        strokePath({ id: 'p', kind: tool.kind === 'highlighter' ? 'highlighter' : 'pen', penType: tool.penType, color: tool.color, width: tool.width, opacity: tool.opacity, pressure: tool.pressure, sim: false, pts, z: 0 }),
+        strokePath({ id: 'p', kind: tool.kind === 'highlighter' ? 'highlighter' : 'pen', penType: tool.penType, color: tool.color, width: tool.width, opacity: tool.opacity, pressure: tool.pressure, sim: false, sensitivity: tool.kind === 'pen' && tool.pressure ? (tool.sensitivity ?? DEFAULT_SENSITIVITY[tool.penType]) : undefined, pts, z: 0 }),
       )
     })
     return () => {

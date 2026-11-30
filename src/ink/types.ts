@@ -22,6 +22,8 @@ export interface Stroke {
   pressure: boolean
   /** Pressure is simulated from speed (mouse / pen without pressure) */
   sim: boolean
+  /** How much pressure changes the width, 0–1 (recorded per stroke; older strokes use their pen type's original value) */
+  sensitivity?: number
   /** Flat x,y,pressure triplets in the stroke's local coordinates */
   pts: number[]
   /**
@@ -48,6 +50,8 @@ export interface ToolPreset {
   penType: PenType
   pressure: boolean
   eraserMode: 'stroke' | 'area'
+  /** Pen only: how much pressure changes the width, 0–1. Unset = the pen type's default. */
+  sensitivity?: number
   /** Highlighter only: a stroke that runs along typed text highlights that text instead of inking. Default on. */
   smartText?: boolean
 }

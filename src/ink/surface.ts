@@ -9,6 +9,7 @@ import {
   strokeInLasso,
   strokePath,
   adaptColor,
+  DEFAULT_SENSITIVITY,
   type Box,
   type DrawView,
 } from './render'
@@ -270,6 +271,7 @@ export class InkSurface {
       opacity: tool.kind === 'highlighter' ? tool.opacity : tool.opacity || 1,
       pressure: tool.kind === 'pen' && tool.pressure,
       sim,
+      ...(tool.kind === 'pen' && tool.pressure ? { sensitivity: tool.sensitivity ?? DEFAULT_SENSITIVITY[tool.penType] ?? 0.5 } : {}),
       pts,
       z: 0,
     }

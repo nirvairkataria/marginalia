@@ -10,9 +10,24 @@ const PEN_FEEL: Record<PenType, StrokeOptions & { alpha?: number }> = {
   brush: { thinning: 0.85, smoothing: 0.7, streamline: 0.5, start: { taper: 18, cap: true }, end: { taper: 30, cap: true } },
 }
 
-export function strokeOptions(s: Pick<Stroke, 'penType' | 'width' | 'pressure' | 'sim' | 'kind'>, last: boolean): StrokeOptions {
+/**
+ * Default pressure sensitivity for new strokes, per pen type (0 = none, 1 = most).
+ * The ballpoint is livelier than its original 0.25, which barely responded to pressure.
+ * Strokes keep the sensitivity they were drawn with; strokes from before this
+ * setting existed use their pen type's original `thinning` above.
+ */
+export const DEFAULT_SENSITIVITY: Record<PenType, number> = {
+  ballpoint: 0.55,
+  fountain: 0.7,
+  pencil: 0.45,
+  marker: 0,
+  brush: 0.85,
+}
+
+export function strokeOptions(s: Pick<Stroke, 'penType' | 'width' | 'pressure' | 'sim' | 'kind' | 'sensitivity'>, last: boolean): StrokeOptions {
   const feel = PEN_FEEL[s.penType] ?? PEN_FEEL.ballpoint
   const opts: StrokeOptions = { ...feel, size: s.width, last }
+  if (s.sensitivity !== undefined) opts.thinning = Math.min(1, Math.max(0, s.sensitivity))
   if (s.kind === 'highlighter' || !s.pressure) {
     opts.thinning = 0
     opts.simulatePressure = false
