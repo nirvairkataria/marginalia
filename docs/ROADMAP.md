@@ -54,3 +54,15 @@ Because publishing is "commit to a repo", you get full history of every publishe
 7. ✅ Export: PDF (paged, with ink), Markdown + LaTeX; import Markdown and PDFs
 8. ✅ Publishing pipeline (built: GitHub repo + GitHub/Cloudflare Pages, or a folder; static pages, no build step)
 9. ◐ Sync and collaboration: the library folder (OneDrive etc.) merges edits across computers and with classmates in a shared folder; live, end-to-end encrypted sharing by link through your own free Cloudflare relay (docs/COLLABORATION.md), which the phone viewer follows live. Still to do: editing on phones
+
+## Before selling (not needed while the app is personal)
+
+- **Batch sync updates.** The relay currently stores roughly one update per keystroke or pen stroke, plus title and search-text updates. Cloudflare's free plan allows 100,000 SQL rows written per day, which is about 10–20 people taking notes daily. Combining updates on the client for ~1–2 s before sending them (`Y.mergeUpdates`), and sending title/search-text changes less often, cuts writes by about 5–10×. That raises it to roughly 100–200 daily users free, and to hundreds to over a thousand on the $5/month Workers plan. Code: `src/collab/provider.ts` (`onDocUpdate`) and `src/collab/library.ts`.
+- **Hosted sync with accounts** in place of each user deploying their own relay, which is the natural paid feature.
+- **Licensing and distribution:**
+  - add a licence to the repo (it has none, so all rights are reserved) and third-party notices
+  - check that the name is free to trademark
+  - Windows code signing
+  - Google Play ($25 once)
+  - Apple Developer ($99/year) for iPad
+  - a payment provider that handles VAT (Paddle or Lemon Squeezy)

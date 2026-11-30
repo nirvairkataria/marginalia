@@ -5,7 +5,11 @@ import type * as Y from 'yjs'
 import { registerCanvasSurface } from '../ink/input'
 import { InkSurface } from '../ink/surface'
 import { getPageZoom, onPageZoom } from '../ink/zoom'
+import { Plugin, PluginKey, NodeSelection } from '@tiptap/pm/state'
+import { activeTool, getSettings } from '../lib/settings'
+import { copyCanvasInk, pasteCanvasInk } from './canvasClipboard'
 import { openCanvasFullscreen } from './canvasFullscreen'
+import { newCanvasId } from './canvasIds'
 
 /**
  * A drawing area inside the document. Full width, or floated left/right with
@@ -20,7 +24,7 @@ const BACKGROUNDS: CanvasBackground[] = ['blank', 'grid', 'lines', 'dots']
 const MIN_H = 80
 const MIN_W = 160
 
-export const newCanvasId = () => `c-${crypto.randomUUID().slice(0, 12)}`
+export { newCanvasId }
 
 const ICONS = {
   left: '<svg viewBox="0 0 20 20"><rect x="2" y="4" width="8" height="8" rx="1.5"/><path d="M12 5h6M12 8h6M12 11h6M2 15h16"/></svg>',
@@ -28,6 +32,9 @@ const ICONS = {
   right: '<svg viewBox="0 0 20 20"><rect x="10" y="4" width="8" height="8" rx="1.5"/><path d="M2 5h6M2 8h6M2 11h6M2 15h16"/></svg>',
   bg: '<svg viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="15" height="15" rx="1.5"/><path d="M7.5 2.5v15M12.5 2.5v15M2.5 7.5h15M2.5 12.5h15"/></svg>',
   del: '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11"/></svg>',
+  copy: '<svg viewBox="0 0 20 20"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7"/></svg>',
+  cut: '<svg viewBox="0 0 20 20"><circle cx="5.5" cy="14.5" r="2.5"/><circle cx="14.5" cy="14.5" r="2.5"/><path d="M7.3 12.7 15 3M12.7 12.7 5 3"/></svg>',
+  grip: '<svg viewBox="0 0 20 20"><circle cx="7" cy="5" r="1.3"/><circle cx="13" cy="5" r="1.3"/><circle cx="7" cy="10" r="1.3"/><circle cx="13" cy="10" r="1.3"/><circle cx="7" cy="15" r="1.3"/><circle cx="13" cy="15" r="1.3"/></svg>',
   expand: '<svg viewBox="0 0 20 20"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/></svg>',
 }
 
@@ -76,6 +83,8 @@ class CanvasView implements NodeView {
     button(ICONS.full, 'Full width', () => this.setAlign('full'), 'full')
     button(ICONS.right, 'Float right, text wraps on the left', () => this.setAlign('right'), 'right')
     button(ICONS.bg, 'Change paper (blank, grid, lines, dots)', () => this.cycleBackground())
+    button(ICONS.copy, 'Copy canvas (Ctrl+C)', () => this.clipboard('copy'))
+    button(ICONS.cut, 'Cut canvas (Ctrl+X)', () => this.clipboard('cut'))
     button(ICONS.del, 'Delete canvas', () => this.remove())
 
     const resizeY = document.createElement('div')
@@ -108,7 +117,23 @@ class CanvasView implements NodeView {
       }),
     )
 
-    this.dom.append(this.surfaceEl, controls, expand, resizeY, resizeX)
+    // Top-left: drag to move the canvas (mouse or finger; the pen draws instead).
+    const grip = document.createElement('div')
+    grip.className = 'canvas-grip'
+    grip.dataset.inkIgnore = ''
+    grip.title = 'Drag to move · click to select (then Ctrl+C / Ctrl+X)'
+    grip.innerHTML = ICONS.grip
+    grip.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'pen') return
+      this.startMove(e, true)
+    })
+    // With the text tool, the mouse can also grab the canvas itself (click selects it).
+    this.surfaceEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || activeTool(getSettings())) return
+      this.startMove(e, false)
+    })
+
+    this.dom.append(this.surfaceEl, controls, expand, grip, resizeY, resizeX)
     this.applyAttrs()
 
     let id: string = node.attrs.id
@@ -160,6 +185,117 @@ class CanvasView implements NodeView {
   private cycleBackground() {
     const i = BACKGROUNDS.indexOf(this.node.attrs.background)
     this.setAttrs({ background: BACKGROUNDS[(i + 1) % BACKGROUNDS.length] })
+  }
+
+  /** Select this canvas (so Ctrl+C / Ctrl+X / Delete act on it). */
+  private select() {
+    const pos = this.getPos()
+    if (pos === undefined) return
+    const { view } = this.editor
+    view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
+    view.focus()
+  }
+
+  private clipboard(action: 'copy' | 'cut') {
+    this.select()
+    // Goes through the editor's normal copy/cut, which brings the strokes along.
+    document.execCommand(action)
+  }
+
+  /**
+   * Move by dragging: shows where the canvas will land (between blocks) and
+   * moves it there on release. A press without movement just selects it.
+   */
+  private startMove(e: PointerEvent, fromGrip: boolean) {
+    const { view } = this.editor
+    const startX = e.clientX
+    const startY = e.clientY
+    const target = e.currentTarget as HTMLElement
+    let dragging = false
+    let drop: number | null = null
+    const indicator = document.createElement('div')
+    indicator.className = 'canvas-drop-indicator'
+    const scroller = this.dom.closest('.scroller') as HTMLElement | null
+    if (fromGrip) e.preventDefault()
+    try {
+      target.setPointerCapture(e.pointerId)
+    } catch {
+      /* ignore */
+    }
+
+    const gapAt = (y: number): { pos: number; top: number; left: number; width: number } | null => {
+      const doc = view.state.doc
+      const self = this.getPos()
+      let best: { pos: number; top: number; left: number; width: number; d: number } | null = null
+      const consider = (pos: number, top: number, left: number, width: number) => {
+        const d = Math.abs(top - y)
+        if (!best || d < best.d) best = { pos, top, left, width, d }
+      }
+      let pos = 0
+      doc.forEach((child) => {
+        const dom = view.nodeDOM(pos) as HTMLElement | null
+        if (dom?.getBoundingClientRect) {
+          const r = dom.getBoundingClientRect()
+          consider(pos, r.top, r.left, r.width)
+          if (pos + child.nodeSize === doc.content.size) consider(pos + child.nodeSize, r.bottom, r.left, r.width)
+        }
+        pos += child.nodeSize
+      })
+      if (!best) return null
+      const b = best as { pos: number; top: number; left: number; width: number }
+      // Dropping right before or after itself changes nothing.
+      if (self !== undefined && (b.pos === self || b.pos === self + this.node.nodeSize)) return null
+      return b
+    }
+
+    let scrollTimer = 0
+    const autoScroll = (y: number) => {
+      window.clearInterval(scrollTimer)
+      if (!scroller) return
+      const r = scroller.getBoundingClientRect()
+      const dir = y < r.top + 50 ? -1 : y > r.bottom - 50 ? 1 : 0
+      if (dir) scrollTimer = window.setInterval(() => scroller.scrollBy(0, dir * 14), 16)
+    }
+
+    const onMove = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return
+      if (!dragging) {
+        dragging = true
+        this.dom.classList.add('moving')
+        document.body.append(indicator)
+      }
+      ev.preventDefault()
+      autoScroll(ev.clientY)
+      const gap = gapAt(ev.clientY)
+      drop = gap?.pos ?? null
+      indicator.style.display = gap ? 'block' : 'none'
+      if (gap) Object.assign(indicator.style, { top: `${gap.top - 2}px`, left: `${gap.left}px`, width: `${gap.width}px` })
+    }
+
+    const onUp = (ev: PointerEvent) => {
+      target.removeEventListener('pointermove', onMove)
+      target.removeEventListener('pointerup', onUp)
+      target.removeEventListener('pointercancel', onUp)
+      window.clearInterval(scrollTimer)
+      indicator.remove()
+      this.dom.classList.remove('moving')
+      if (!dragging) {
+        if (ev.type === 'pointerup') this.select()
+        return
+      }
+      const from = this.getPos()
+      if (ev.type !== 'pointerup' || drop === null || from === undefined) return
+      const node = view.state.doc.nodeAt(from)
+      if (!node) return
+      const tr = view.state.tr.delete(from, from + node.nodeSize)
+      const at = tr.mapping.map(drop)
+      tr.insert(at, node)
+      tr.setSelection(NodeSelection.create(tr.doc, at))
+      view.dispatch(tr.scrollIntoView())
+    }
+    target.addEventListener('pointermove', onMove)
+    target.addEventListener('pointerup', onUp)
+    target.addEventListener('pointercancel', onUp)
   }
 
   private remove() {
@@ -254,7 +390,23 @@ export const CanvasBlock = Node.create<CanvasBlockOptions>({
       width: { default: null, parseHTML: (el) => Number(el.getAttribute('data-width')) || null, renderHTML: (a) => (a.width ? { 'data-width': a.width } : {}) },
       height: { default: 260, parseHTML: (el) => Number(el.getAttribute('data-height')) || 260, renderHTML: (a) => ({ 'data-height': a.height }) },
       background: { default: 'blank', parseHTML: (el) => el.getAttribute('data-background') ?? 'blank', renderHTML: (a) => ({ 'data-background': a.background }) },
+      // Strokes carried along on the clipboard only (see canvasClipboard.ts); never stored.
+      inkData: { default: null, parseHTML: (el) => el.getAttribute('data-ink'), renderHTML: (a) => (a.inkData ? { 'data-ink': a.inkData } : {}) },
     }
+  },
+
+  addProseMirrorPlugins() {
+    const doc = this.options.doc
+    if (!doc) return []
+    return [
+      new Plugin({
+        key: new PluginKey('canvasClipboard'),
+        props: {
+          transformCopied: (slice) => copyCanvasInk(slice, doc),
+          transformPasted: (slice) => pasteCanvasInk(slice, doc),
+        },
+      }),
+    ]
   },
 
   parseHTML: () => [{ tag: 'div[data-type="canvas"]' }],

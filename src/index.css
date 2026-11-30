@@ -3398,3 +3398,59 @@ button.live-presence:hover {
   font: 600 13.5px var(--font-ui);
   cursor: pointer;
 }
+
+/* Canvas: drag handle (top left) and where it will land */
+.canvas-grip {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  width: 26px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--menu-bg);
+  color: var(--ink-faint);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 0.15s;
+  touch-action: none;
+  pointer-events: auto;
+}
+.canvas-grip svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.canvas-block:hover .canvas-grip,
+.canvas-block.ProseMirror-selectednode .canvas-grip,
+.canvas-block.moving .canvas-grip {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .canvas-grip {
+    opacity: 0.8;
+    width: 34px;
+    height: 38px;
+  }
+}
+.canvas-grip:active,
+.canvas-block.moving .canvas-grip {
+  cursor: grabbing;
+}
+.canvas-block.moving {
+  opacity: 0.55;
+}
+.canvas-block.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+.canvas-drop-indicator {
+  position: fixed;
+  z-index: 90;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
