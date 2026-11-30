@@ -766,6 +766,13 @@ button {
   cursor: cell;
 }
 
+/* With the pen (hovering or writing), keep the system's own pen cursor (the
+   small dot on Windows) instead of the crosshair; the mouse keeps the crosshair. */
+.page.ink-active.pen-near,
+.page.ink-active.pen-near * {
+  cursor: default;
+}
+
 .page.pen-near,
 .page.touch-draws {
   touch-action: none;
