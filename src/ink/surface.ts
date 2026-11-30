@@ -14,7 +14,8 @@ import {
   type DrawView,
 } from './render'
 import { INK_ORIGIN, type Stroke, type ToolPreset } from './types'
-import { addInkScope, syncUndoScope } from './undo'
+import { isClosedLoop, isScratch, loopPolygon, snapShape } from './gestures'
+import { addInkScope, breakUndoGroup, onAfterUndo, syncUndoScope } from './undo'
 
 /**
  * An ink surface: the page overlay, or one canvas block. Owns rendering and
@@ -67,7 +68,7 @@ export interface SurfaceOptions {
 
 type Mode =
   | { type: 'idle' }
-  | { type: 'draw'; tool: ToolPreset; pts: number[]; sim: boolean }
+  | { type: 'draw'; tool: ToolPreset; pts: number[]; sim: boolean; still: { x: number; y: number; since: number } }
   | { type: 'erase'; tool: ToolPreset; x: number; y: number }
   | { type: 'lasso'; poly: number[] }
   | { type: 'move'; startX: number; startY: number; dx: number; dy: number }
@@ -82,6 +83,8 @@ export function onInkSelectionChange(fn: () => void): () => void {
   return () => selectionListeners.delete(fn)
 }
 const selectionChanged = () => selectionListeners.forEach((l) => l())
+// Undo/redo cancels what a selection was made from (e.g. a circle-to-select gesture): drop it.
+onAfterUndo(() => clearAllSelections())
 
 export function clearAllSelections() {
   surfaceWithSelection?.clearSelection()
@@ -285,6 +288,39 @@ export class InkSurface {
     }
   }
 
+  /** Which gesture (if any) a finished pen stroke is (Settings → Pen & touch → Gestures). */
+  private recognize(pts: number[], tool: ToolPreset, holdMs: number): { type: 'shape'; pts: number[] } | { type: 'scratch' | 'select'; ids: string[] } | null {
+    const g = getSettings().gestures ?? { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true }
+    if (g.holdShape && holdMs >= 450) {
+      const shaped = snapShape(pts)
+      if (shaped) return { type: 'shape', pts: shaped }
+    }
+    if (g.scratchErase && isScratch(pts)) {
+      const r = Math.max(3, tool.width / 2 + 2)
+      const ids: string[] = []
+      for (const s of this.map.values()) {
+        const { dx, dy } = this.offset(s)
+        for (let i = 0; i < pts.length; i += 3) {
+          if (strokeHitsCircle(s, pts[i] - dx, pts[i + 1] - dy, r)) {
+            ids.push(s.id)
+            break
+          }
+        }
+      }
+      if (ids.length) return { type: 'scratch', ids }
+    }
+    if (g.circleSelect && isClosedLoop(pts)) {
+      const poly = loopPolygon(pts)
+      const ids: string[] = []
+      for (const s of this.map.values()) {
+        const { dx, dy } = this.offset(s)
+        if (strokeInLasso(s, dx, dy, poly)) ids.push(s.id)
+      }
+      if (ids.length) return { type: 'select', ids }
+    }
+    return null
+  }
+
   private newId() {
     return `${Date.now().toString(36)}-${(this.seq++).toString(36)}-${Math.random().toString(36).slice(2, 7)}`
   }
@@ -340,7 +376,7 @@ export class InkSurface {
     if (tool.kind === 'pen' || tool.kind === 'highlighter') {
       this.clearSelection()
       const sim = e.pointerType !== 'pen' || e.pressure === 0
-      this.mode = { type: 'draw', tool, pts: [x, y, pressureOf(e)], sim }
+      this.mode = { type: 'draw', tool, pts: [x, y, pressureOf(e)], sim, still: { x, y, since: performance.now() } }
       this.requestLive()
     } else if (tool.kind === 'eraser') {
       this.clearSelection()
@@ -372,6 +408,8 @@ export class InkSurface {
         const n = m.pts.length
         if (Math.abs(m.pts[n - 3] - x) + Math.abs(m.pts[n - 2] - y) < 0.4) continue
         m.pts.push(x, y, pressureOf(e))
+        // For "hold to snap": when did the pen last move more than a few px?
+        if (Math.hypot(x - m.still.x, y - m.still.y) > 4 / this.opts.zoom()) m.still = { x, y, since: performance.now() }
       } else if (m.type === 'erase') {
         this.eraseAt(m.x, m.y, x, y, m.tool)
         m.x = x
@@ -426,9 +464,35 @@ export class InkSurface {
           return
         }
       }
+      const gesture = tool.kind === 'pen' ? this.recognize(pts, tool, performance.now() - m.still.since) : null
+      // A gesture keeps the stroke as ink first, then applies itself as a separate undo step:
+      // one undo cancels the gesture and leaves the stroke (and brings back anything erased).
+      if (gesture) breakUndoGroup()
       const base = this.draftStroke(tool, pts, m.sim)
       const stroke = this.place({ ...base, id: this.newId(), z: this.nextZ() }, pts)
       this.tx(() => this.map.set(stroke.id, stroke))
+      if (gesture) {
+        breakUndoGroup()
+        if (gesture.type === 'shape') {
+          const shaped = this.place({ ...this.draftStroke(tool, gesture.pts, false), id: this.newId(), z: stroke.z }, gesture.pts)
+          this.tx(() => {
+            this.map.delete(stroke.id)
+            this.map.set(shaped.id, shaped)
+          })
+        } else if (gesture.type === 'scratch') {
+          this.tx(() => {
+            for (const id of gesture.ids) this.map.delete(id)
+            this.map.delete(stroke.id)
+          })
+        } else {
+          this.tx(() => this.map.delete(stroke.id))
+          if (surfaceWithSelection && surfaceWithSelection !== this) surfaceWithSelection.clearSelection()
+          this.selection = new Set(gesture.ids)
+          surfaceWithSelection = this
+          selectionChanged()
+        }
+        breakUndoGroup()
+      }
     } else if (m.type === 'lasso') {
       if (m.poly.length >= 6) {
         for (const s of this.map.values()) {

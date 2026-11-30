@@ -30,6 +30,7 @@ export function syncUndoScope() {
   const m = current()
   if (!m || m === synced) return
   synced = m
+  watch(m)
   m.addTrackedOrigin(INK_ORIGIN)
   const maps = scopes.get(m.doc)
   if (maps) m.addToScope([...maps])
@@ -44,6 +45,25 @@ export function addInkScope(map: Y.Map<unknown>) {
   const m = current()
   if (m && m === synced && m.doc === doc) m.addToScope(map)
   else syncUndoScope()
+}
+
+/** Called after any undo / redo of ink or text (e.g. to drop a lasso selection the undo made stale). */
+const afterUndoListeners = new Set<() => void>()
+export function onAfterUndo(fn: () => void) {
+  afterUndoListeners.add(fn)
+  return () => afterUndoListeners.delete(fn)
+}
+let watched: Y.UndoManager | null = null
+function watch(m: Y.UndoManager) {
+  if (watched === m) return
+  watched = m
+  m.on('stack-item-popped', () => afterUndoListeners.forEach((l) => l()))
+}
+
+/** Start a new undo step (so the next change undoes on its own, e.g. a gesture after its stroke). */
+export function breakUndoGroup() {
+  syncUndoScope()
+  current()?.stopCapturing()
 }
 
 export function undo() {

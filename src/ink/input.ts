@@ -1,6 +1,7 @@
 import { activeTool, getSettings, updateSettings, type PenButtonAction } from '../lib/settings'
 import { clearAllSelections, deleteSelection, duplicateSelection, selectionSurface, type InkSurface } from './surface'
 import type { ToolPreset } from './types'
+import { redo, undo } from './undo'
 
 /**
  * Routes pointer input on the page to the right ink surface.
@@ -142,7 +143,34 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     else if (!active) page.classList.remove('pen-hw')
   }
 
+  /*
+   * Finger taps: two fingers tapped together undo, three redo (Settings →
+   * Gestures). A tap is short and doesn't move, so it never clashes with
+   * scrolling or pinching (those move, and the browser cancels the touches).
+   */
+  const touches = new Map<number, { x: number; y: number }>()
+  let tap = { start: 0, max: 0, moved: false }
+  const touchDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') return
+    if (!touches.size) tap = { start: performance.now(), max: 0, moved: false }
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    tap.max = Math.max(tap.max, touches.size)
+  }
+  const touchMove = (e: PointerEvent) => {
+    const t = touches.get(e.pointerId)
+    if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 12) tap.moved = true
+  }
+  const touchUp = (e: PointerEvent) => {
+    if (!touches.delete(e.pointerId) || touches.size) return
+    if (e.type === 'pointercancel') tap.moved = true
+    const quick = performance.now() - tap.start < 350
+    if (!quick || tap.moved || tap.max < 2 || !(getSettings().gestures?.touchUndo ?? true)) return
+    if (tap.max === 2) undo()
+    else if (tap.max === 3) redo()
+  }
+
   const onDown = (e: PointerEvent) => {
+    touchDown(e)
     hardwareHover(e)
     if (e.pointerType === 'pen') penNear(e)
     if ((e.target as HTMLElement).closest('[data-ink-ignore]')) return
@@ -183,6 +211,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   }
 
   const onMove = (e: PointerEvent) => {
+    touchMove(e)
     hardwareHover(e)
     if (e.pointerType === 'pen') penNear(e)
     if (active && e.pointerId === active.id) {
@@ -198,6 +227,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   }
 
   const onUp = (e: PointerEvent) => {
+    touchUp(e)
     if (e.pointerType === 'pen' && !(sideButton(e) || isEraserEnd(e))) page.classList.remove('pen-hw')
     if (!active || e.pointerId !== active.id) return
     e.preventDefault()
@@ -211,6 +241,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   }
 
   const onCancel = (e: PointerEvent) => {
+    touchUp(e)
     if (!active || e.pointerId !== active.id) return
     active.surface.cancel()
     active = null
