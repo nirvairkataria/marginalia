@@ -77,8 +77,21 @@ function presetFor(action: PenButtonAction): ToolPreset | null {
 }
 
 /** Tool chosen by the pen hardware itself (eraser end, side buttons), if any. */
+/** Which part of the pen Windows reports (for the pen test in Settings). */
+export type PenSignal = 'tip' | 'side' | 'extra' | 'eraser'
+export function penSignal(e: PointerEvent): PenSignal | null {
+  if (e.pointerType !== 'pen') return null
+  if (isEraserEnd(e)) return 'eraser'
+  const b = sideButton(e)
+  return b === 1 ? 'side' : b === 2 ? 'extra' : 'tip'
+}
+
 function hardwareTool(e: PointerEvent): ToolPreset | 'passthrough' | null {
-  if (isEraserEnd(e)) return presetFor('eraser')
+  if (isEraserEnd(e)) {
+    // Settings → Eraser button: what the pen's eraser signal does ("Off" = like the tip).
+    const action = getSettings().penEraser ?? 'eraser'
+    return action === 'none' ? null : presetFor(action)
+  }
   const b = sideButton(e)
   if (!b) return null
   const s = getSettings()
@@ -124,7 +137,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
    */
   const hardwareHover = (e: PointerEvent) => {
     if (e.pointerType !== 'pen') return
-    const held = sideButton(e) !== 0 || isEraserEnd(e)
+    const held = sideButton(e) !== 0 || (isEraserEnd(e) && (getSettings().penEraser ?? 'eraser') !== 'none')
     if (held) page.classList.add('pen-hw')
     else if (!active) page.classList.remove('pen-hw')
   }

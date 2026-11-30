@@ -5,6 +5,7 @@ import { useLibrarySync } from '../collab/library'
 import { LibrarySyncSection } from '../collab/LibrarySyncSection'
 import { useStorageState } from '../lib/storage'
 import { VIEWER } from '../lib/mode'
+import { PenTest } from './PenTest'
 import { AboutSection } from './Updates'
 import { updateSettings, useSettings, type PenButtonAction, type Settings } from '../lib/settings'
 
@@ -203,11 +204,17 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
               <span>Second side button</span>
               <Choice name="penButton2" value={s.penButton2} options={BUTTON_OPTIONS} />
             </div>
+            <div className="setting-row">
+              <span>Eraser button</span>
+              <Choice name="penEraser" value={s.penEraser ?? 'eraser'} options={BUTTON_OPTIONS} />
+            </div>
             <p className="setting-hint">
-              Hold a side button while writing to use that tool, then let go to return to your pen. After lassoing, drag the selection with the pen tip. The eraser end
-              of the pen always erases. Some pens only pass a second side button through if their driver maps it to &ldquo;middle click&rdquo; (Wacom Center or your
-              pen&rsquo;s settings app). &ldquo;Off&rdquo; leaves the button to Windows (right-click).
+              Hold a button while writing to use that tool, then let go to return to your pen. After lassoing, drag the selection with the pen tip. Windows reports
+              three kinds of button: the <em>side button</em> (sent as right-click), an <em>extra button</em> (middle click, only some pens; their driver app, e.g. Wacom
+              Center, may need to map it) and the <em>eraser</em> (the pen&rsquo;s back end, or a side button the pen sends as eraser). &ldquo;Off&rdquo; leaves the side buttons
+              to Windows and makes the eraser work like the tip. Not sure which is which? Test your pen:
             </p>
+            <PenTest />
             <div className="setting-row">
               <span>Toolbar position</span>
               <Choice name="toolbarPosition" value={s.toolbarPosition} options={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} />
