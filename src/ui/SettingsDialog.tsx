@@ -41,6 +41,23 @@ function Toggle({ name, label, hint }: { name: 'touchDraws' | 'adaptInkToDark'; 
   )
 }
 
+type GestureKey = keyof Settings['gestures']
+const GESTURES_DEFAULT: Settings['gestures'] = { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true }
+
+function GestureToggle({ k, label, hint }: { k: GestureKey; label: string; hint: string }) {
+  const s = useSettings()
+  const g = s.gestures ?? GESTURES_DEFAULT
+  return (
+    <label className="setting-toggle">
+      <input type="checkbox" checked={g[k]} onChange={(e) => updateSettings({ gestures: { ...GESTURES_DEFAULT, ...s.gestures, [k]: e.target.checked } })} />
+      <span>
+        <strong>{label}</strong>
+        <small>{hint}</small>
+      </span>
+    </label>
+  )
+}
+
 function LibrarySection() {
   const lib = useLibrary()
   if (VIEWER || !libraryAvailable()) return null
@@ -215,6 +232,11 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
               to Windows and makes the eraser work like the tip. Not sure which is which? Test your pen:
             </p>
             <PenTest />
+            <h4 className="setting-sub">Gestures</h4>
+            <GestureToggle k="circleSelect" label="Circle to select" hint="Draw a loop around ink with the pen to select it (the loop disappears). Undo brings the loop back as ink." />
+            <GestureToggle k="scratchErase" label="Scratch to erase" hint="Scribble back and forth over ink to erase the strokes you cross. Undo brings them back." />
+            <GestureToggle k="holdShape" label="Hold to snap shapes" hint="Draw a line, circle or rectangle and hold the pen still before lifting: it becomes a clean straight line, ellipse or rectangle." />
+            <GestureToggle k="touchUndo" label="Finger taps undo / redo" hint="Tap with two fingers to undo, three fingers to redo (touch screens)." />
             <div className="setting-row">
               <span>Toolbar position</span>
               <Choice name="toolbarPosition" value={s.toolbarPosition} options={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} />

@@ -71,6 +71,7 @@ export function InkOverlay({ doc, editor, pageRef, readOnly }: { doc: Y.Doc; edi
     ro.observe(page)
     const offZoom = onPageZoom(relayout)
     page.addEventListener('marginalia:relayout', relayout)
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__inkPage = surface
     const detach = VIEWER || readOnly ? () => {} : attachInkInput(page, () => surface)
 
     return () => {
