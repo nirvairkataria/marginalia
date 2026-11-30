@@ -65,6 +65,8 @@ export interface Settings {
   penButton1: PenButtonAction
   /** Second (upper) side button, on pens that have one */
   penButton2: PenButtonAction
+  /** The pen's eraser signal: the back end, or a button the pen sends as "eraser". 'none' = behave like the tip. */
+  penEraser: PenButtonAction
   tools: ToolPreset[]
   site: SiteSettings
   collab: CollabSettings
@@ -106,6 +108,7 @@ const DEFAULTS: Settings = {
   toolbarPosition: 'top',
   penButton1: 'eraser',
   penButton2: 'lasso',
+  penEraser: 'eraser',
   tools: DEFAULT_TOOLS,
   site: { title: 'My notes', target: 'github', repo: '', branch: 'main', baseUrl: '' },
   collab: { server: '', name: '', color: CURSOR_COLORS[Math.floor(Math.random() * CURSOR_COLORS.length)] },
