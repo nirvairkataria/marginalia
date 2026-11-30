@@ -46,6 +46,8 @@ export interface Settings {
   theme: ThemeSetting
   /** 'latex': raw LaTeX box front and centre. 'visual': Word-style typing, LaTeX hidden. */
   mathInput: 'latex' | 'visual'
+  /** How page breaks show in the note: the "page break" line, a plain rule, or hidden. */
+  showPageBreaks: 'on' | 'rule' | 'off'
   /** Pasting text with LaTeX in it: ask, or always paste as equations / as plain text. */
   pasteLatex: 'ask' | 'latex' | 'text'
   /**
@@ -97,6 +99,7 @@ const DEFAULTS: Settings = {
   theme: 'system',
   mathInput: 'latex',
   pasteLatex: 'ask',
+  showPageBreaks: 'on',
   penInTextMode: 'write',
   touchDraws: false,
   adaptInkToDark: true,

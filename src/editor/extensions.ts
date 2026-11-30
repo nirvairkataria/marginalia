@@ -1,6 +1,7 @@
 import { Extension, generateJSON, getSchema, type AnyExtension, type Editor } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
 import { handleLatexPaste } from './pasteLatex'
+import { PageBreak } from './pageBreak'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type { LiveProvider } from '../collab/provider'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -39,6 +40,7 @@ export function contentExtensions(doc: Y.Doc | null): AnyExtension[] {
     FontFamily,
     FontSize,
     Highlight.configure({ multicolor: true }),
+    PageBreak,
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: true } }),

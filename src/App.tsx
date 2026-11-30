@@ -192,7 +192,7 @@ export default function App() {
   const pageClass = ['page', inkTool ? `ink-active ink-${inkTool.kind}` : '', inkTool && settings.touchDraws ? 'touch-draws' : '', penInks ? 'no-handwriting' : ''].filter(Boolean).join(' ')
 
   return (
-    <div className={`app${sidebarOpen ? '' : ' sidebar-collapsed'}${VIEWER ? ' viewer' : ''}`}>
+    <div className={`app${sidebarOpen ? '' : ' sidebar-collapsed'}${VIEWER ? ' viewer' : ''} pb-${settings.showPageBreaks ?? 'on'}`}>
       <Sidebar
         notes={notes}
         activeId={activeId}

@@ -2565,6 +2565,19 @@ dialog.settings::backdrop {
     min-height: 0;
   }
 
+  /* Page break blocks: start a new page, draw nothing */
+  .print-root .page-break {
+    display: block !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden;
+    visibility: hidden;
+    break-after: page;
+    page-break-after: always;
+  }
+
   /* Keep things whole across page breaks */
   .print-root .math-block,
   .print-root .code-block,
@@ -3878,4 +3891,53 @@ button.live-presence:hover {
   .cp-act {
     padding: 7px 10px;
   }
+}
+
+/* Page break (/pagebreak, /pb): a new page in PDF export.
+   Settings → Show page breaks: On (this line), As horizontal rule, Off. */
+.page-break {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 1.4em 0;
+  color: var(--ink-faint);
+  opacity: 0.55;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+.page-break::before,
+.page-break::after {
+  content: '';
+  flex: 1;
+  border-top: 1.5px dashed currentColor;
+}
+.page-break span {
+  font: italic 12.5px var(--font-ui);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.page-break.ProseMirror-selectednode {
+  opacity: 1;
+  color: var(--accent);
+  outline: none;
+}
+.pb-rule .page-break {
+  gap: 0;
+  opacity: 1;
+}
+.pb-rule .page-break span {
+  display: none;
+}
+.pb-rule .page-break::before,
+.pb-rule .page-break::after {
+  border-top: 1px solid var(--rule);
+}
+.pb-off .page-break:not(.ProseMirror-selectednode) {
+  height: 6px;
+  margin: 0;
+  visibility: hidden;
+}
+.pb-off .page-break.ProseMirror-selectednode {
+  margin: 0.4em 0;
 }

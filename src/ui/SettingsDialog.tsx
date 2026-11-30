@@ -157,6 +157,10 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             <span>Theme</span>
             <Choice name="theme" value={s.theme} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
           </div>
+          <div className="setting-row">
+            <span>Show page breaks</span>
+            <Choice name="showPageBreaks" value={s.showPageBreaks ?? 'on'} options={[{ value: 'on', label: 'On' }, { value: 'rule', label: 'As horizontal rule' }, { value: 'off', label: 'Off' }]} />
+          </div>
           <Toggle name="adaptInkToDark" label="Adapt ink to dark mode" hint="Dark ink is shown light on dark paper. Your strokes keep their real colours." />
         </section>
 
