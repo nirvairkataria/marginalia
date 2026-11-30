@@ -1,6 +1,7 @@
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useRef, useState } from 'react'
 import { hexToRgba } from '../ink/smartHighlight'
+import { ColorPalette } from './ColorPalette'
 
 /**
  * Text formatting bar, shown with the text tool: font, size, bold / italic /
@@ -25,26 +26,17 @@ const FONTS: { label: string; value: string }[] = [
 
 const SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64]
 
-const TEXT_COLORS = ['#1d232b', '#5b6573', '#d0312d', '#e8590c', '#e6a700', '#2f9e44', '#0c8599', '#1f5fbf', '#7048e8', '#c2255c']
-const HIGHLIGHTS = ['#ffd400', '#7ee081', '#74c0fc', '#f783ac', '#ffa94d', '#b197fc']
 const HL_ALPHA = 0.4
 
 const fontLabel = (v: string) => FONTS.find((f) => f.value === v)?.label ?? v.split(',')[0].replace(/"/g, '')
 
-function Swatches({ colors, onPick, onClear, clearLabel, custom }: { colors: string[]; onPick: (c: string) => void; onClear: () => void; clearLabel: string; custom: string }) {
+function Swatches({ kind, value, onPick, onClear, clearLabel }: { kind: 'text' | 'highlight'; value: string | null; onPick: (c: string) => void; onClear: () => void; clearLabel: string }) {
   return (
-    <div className="tx-swatches" onMouseDown={(e) => e.target instanceof HTMLButtonElement && e.preventDefault()}>
-      <button className="tx-clear" onClick={onClear}>
+    <div className="tx-swatches">
+      <button className="tx-clear" onMouseDown={(e) => e.preventDefault()} onClick={onClear}>
         {clearLabel}
       </button>
-      <div className="tx-grid">
-        {colors.map((c) => (
-          <button key={c} className="tx-swatch" style={{ background: c }} title={c} aria-label={c} onClick={() => onPick(c)} />
-        ))}
-        <label className="tx-swatch tx-custom" title="Custom colour">
-          <input type="color" defaultValue={custom} onChange={(e) => onPick(e.target.value)} />
-        </label>
-      </div>
+      <ColorPalette kind={kind} value={value} onPick={onPick} columns={6} />
     </div>
   )
 }
@@ -77,6 +69,8 @@ export function TextBar({ editor, position }: { editor: Editor; position: string
     setOpenState(which)
   }
   const [sizeText, setSizeText] = useState('')
+  // Highlights are stored translucent (rgba); remember the solid colour picked, for saving it as a preset.
+  const [hlHex, setHlHex] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => setSizeText(s.size ? String(s.size) : ''), [s.size])
@@ -193,22 +187,25 @@ export function TextBar({ editor, position }: { editor: Editor; position: string
           {open === 'color' && (
             <div className="tx-pop">
               <Swatches
-                colors={TEXT_COLORS}
-                custom={s.color || '#1d232b'}
+                kind="text"
+                value={s.color || null}
                 clearLabel="Automatic"
                 onClear={() => (chain().unsetColor().run(), setOpen(null))}
-                onPick={(c) => (chain().setColor(c).run(), setOpen(null))}
+                onPick={(c) => chain().setColor(c).run()}
               />
             </div>
           )}
           {open === 'highlight' && (
             <div className="tx-pop">
               <Swatches
-                colors={HIGHLIGHTS}
-                custom="#ffd400"
+                kind="highlight"
+                value={hlHex}
                 clearLabel="No highlight"
                 onClear={() => (chain().unsetHighlight().run(), setOpen(null))}
-                onPick={(c) => (chain().setHighlight({ color: hexToRgba(c, HL_ALPHA) }).run(), setOpen(null))}
+                onPick={(c) => {
+                  setHlHex(c)
+                  chain().setHighlight({ color: hexToRgba(c, HL_ALPHA) }).run()
+                }}
               />
             </div>
           )}

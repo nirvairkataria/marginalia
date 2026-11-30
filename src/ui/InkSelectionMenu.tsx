@@ -3,13 +3,13 @@ import { onInkSelectionChange, selectionSurface } from '../ink/surface'
 import { adaptColor } from '../ink/render'
 import { isDark, useSettings } from '../lib/settings'
 import { hexToRgba } from '../ink/smartHighlight'
+import { ColorPalette } from './ColorPalette'
 
 /**
  * Menu at the bottom of the screen while ink is lassoed: colour, thickness and
  * opacity of the selected strokes, duplicate, delete. Every change is one undo step.
  */
 
-const COLORS = ['#1d232b', '#5b6573', '#d0312d', '#e8590c', '#e6a700', '#2f9e44', '#0c8599', '#1f5fbf', '#7048e8', '#c2255c', '#ffd400', '#7ee081']
 
 interface Summary {
   count: number
@@ -57,20 +57,8 @@ export function InkSelectionMenu() {
         {sum.count} stroke{sum.count === 1 ? '' : 's'}
       </span>
       <span className="tb-sep" />
-      <div className="ink-sel-colors" role="group" aria-label="Colour">
-        {COLORS.map((c) => (
-          <button
-            key={c}
-            className={`ink-sel-swatch${sum.color === c ? ' active' : ''}`}
-            style={{ background: shown(c) }}
-            title={c}
-            aria-label={`Colour ${c}`}
-            onClick={() => sel()?.recolorSelected(c)}
-          />
-        ))}
-        <label className="ink-sel-swatch ink-sel-custom" title="Custom colour">
-          <input type="color" value={sum.color ?? '#1d232b'} onChange={(e) => sel()?.recolorSelected(e.target.value)} />
-        </label>
+      <div className="ink-sel-colors">
+        <ColorPalette kind="ink" value={sum.color} onPick={(c) => sel()?.recolorSelected(c)} shown={shown} columns={20} />
       </div>
       <span className="tb-sep" />
       <label className="ink-sel-field" title="Thickness of the selected strokes">
