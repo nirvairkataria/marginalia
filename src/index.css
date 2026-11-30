@@ -1226,7 +1226,7 @@ button {
 
 .tb-slider {
   display: grid;
-  grid-template-columns: 70px 1fr 40px;
+  grid-template-columns: 70px 1fr 52px;
   align-items: center;
   gap: 8px;
 }
@@ -1234,6 +1234,23 @@ button {
 .tb-slider input {
   accent-color: var(--accent);
   width: 100%;
+}
+
+.tb-slider input.tb-width {
+  box-sizing: border-box;
+  padding: 3px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 12px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tb-slider input.tb-width:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 
 .tb-slider output {

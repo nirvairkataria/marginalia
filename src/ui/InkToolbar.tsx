@@ -202,11 +202,19 @@ function ToolEditor({ tool, canDelete, onChange, onDelete, onDuplicate }: { tool
       )}
 
       {tool.kind !== 'lasso' && (
-        <label className="tb-field tb-slider">
+        <div className="tb-field tb-slider">
           <span>{tool.kind === 'eraser' ? 'Size' : 'Thickness'}</span>
-          <input type="range" min={minW} max={maxW} step={stepW} value={tool.width} onChange={(e) => onChange({ width: Number(e.target.value) })} />
-          <output>{tool.width}</output>
-        </label>
+          <input
+            type="range"
+            min={minW}
+            max={maxW}
+            step={stepW}
+            value={Math.min(maxW, Math.max(minW, tool.width))}
+            onChange={(e) => onChange({ width: Number(e.target.value) })}
+            aria-label={tool.kind === 'eraser' ? 'Size' : 'Thickness'}
+          />
+          <WidthInput value={tool.width} max={tool.kind === 'eraser' ? 96 : MAX_WIDTH} onChange={(width) => onChange({ width })} />
+        </div>
       )}
 
       {tool.kind === 'pen' && (
@@ -273,6 +281,59 @@ function ToolEditor({ tool, canDelete, onChange, onDelete, onDuplicate }: { tool
         )}
       </div>
     </div>
+  )
+}
+
+/** Largest pen / highlighter thickness that can be typed in (the slider covers the common range). */
+const MAX_WIDTH = 64
+const MIN_WIDTH = 0.1
+
+/** Type any thickness, e.g. 1.75 or 40 (0.1 – 64; eraser up to 96). Applied as you type; tidied up on leaving the box. */
+function WidthInput({ value, max, onChange }: { value: number; max: number; onChange: (w: number) => void }) {
+  const [text, setText] = useState(String(value))
+  const [focused, setFocused] = useState(false)
+  const clamp = (n: number) => Math.round(Math.min(max, Math.max(MIN_WIDTH, n)) * 100) / 100
+  // Follow the slider (and tool switches) while not typing.
+  useEffect(() => {
+    if (!focused) setText(String(value))
+  }, [value, focused])
+  const commit = (raw: string) => {
+    const n = Number(raw.replace(',', '.'))
+    if (raw.trim() !== '' && Number.isFinite(n) && n > 0) onChange(clamp(n))
+  }
+  return (
+    <input
+      className="tb-width"
+      type="text"
+      inputMode="decimal"
+      value={text}
+      title={`Any value from ${MIN_WIDTH} to ${max}`}
+      aria-label={`Thickness (${MIN_WIDTH} to ${max})`}
+      onFocus={(e) => {
+        setFocused(true)
+        e.target.select()
+      }}
+      onChange={(e) => {
+        setText(e.target.value)
+        commit(e.target.value)
+      }}
+      onBlur={() => {
+        setFocused(false)
+        commit(text)
+        setText(String(clamp(Number(text.replace(',', '.')) || value)))
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault()
+          const step = e.shiftKey ? 1 : 0.1
+          const next = clamp(value + (e.key === 'ArrowUp' ? step : -step))
+          onChange(next)
+          setText(String(next))
+        }
+        e.stopPropagation()
+      }}
+    />
   )
 }
 
