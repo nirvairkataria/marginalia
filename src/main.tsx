@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
 import { VIEWER, WEBAPP } from './lib/mode'
+import { requestPersistentStorage } from './lib/storage'
 
 // MathLive renders with the KaTeX fonts already loaded by katex.min.css.
 MathfieldElement.fontsDirectory = null
@@ -15,6 +16,9 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// Ask the browser not to clear stored notes when the device is low on space.
+void requestPersistentStorage()
 
 // Viewer and tablet editor (web apps): installable and usable offline.
 if (VIEWER || WEBAPP) {

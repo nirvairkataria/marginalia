@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { chooseLibraryFolder, disconnectLibrary, enableDesktopLibrary, libraryAvailable, syncNow, useLibrary } from '../lib/library/sync'
 import { isDesktop } from '../lib/library/backends'
+import { useLibrarySync } from '../collab/library'
 import { LibrarySyncSection } from '../collab/LibrarySyncSection'
+import { useStorageState } from '../lib/storage'
 import { VIEWER } from '../lib/mode'
 import { AboutSection } from './Updates'
 import { updateSettings, useSettings, type PenButtonAction, type Settings } from '../lib/settings'
@@ -69,6 +71,31 @@ function LibrarySection() {
   )
 }
 
+/** Web apps: is this device's copy of the notes safe from the browser clearing it? */
+function StorageSection() {
+  const st = useStorageState()
+  const sync = useLibrarySync()
+  if (!st.supported) return null
+  return (
+    <section>
+      <h3>Storage on this device</h3>
+      <div className="setting-row">
+        <span>
+          {st.persisted === null ? 'Checking…' : st.persisted ? '✓ Notes are kept permanently on this device' : '⚠ The browser may clear notes if the device runs low on space'}
+        </span>
+        {st.usedMB !== null && <span className="setting-hint">{st.usedMB} MB used</span>}
+      </div>
+      {st.persisted === false && (
+        <p className="setting-hint">
+          Install the app (Chrome: ⋮ → <em>Add to home screen</em>; Safari: Share → <em>Add to Home Screen</em>) and open it from there; installed apps are normally
+          allowed to keep their data. {sync.on ? 'Your notes are also synced, so nothing is lost if this copy is cleared.' : <>Turn on <em>Sync my library</em> so a copy is kept on your other devices too.</>}
+        </p>
+      )}
+      <p className="setting-hint">Notes are saved here as you write and work offline; they sync when you&rsquo;re back online.</p>
+    </section>
+  )
+}
+
 function CollabSection() {
   const s = useSettings()
   const c = s.collab
@@ -122,6 +149,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
 
         <CollabSection />
         <LibrarySyncSection />
+        <StorageSection />
 
         <section>
           <h3>Appearance</h3>

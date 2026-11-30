@@ -1,14 +1,44 @@
-/* Marginalia web apps (viewer at …/, editor at …/app/): network first, falling
-   back to the cache, so the installed app always gets updates when online and
-   still opens offline. Each app has its own cache (they share an origin). */
-const CACHE = new URL(self.registration.scope).pathname.endsWith('/app/') ? 'marginalia-app-v1' : 'marginalia-viewer-v1'
+/* Marginalia web apps (viewer at …/, editor at …/app/).
+ *
+ * - On install, the whole app is downloaded and cached (the list of files is
+ *   written into this file at build time), so every feature works offline,
+ *   even ones not used yet.
+ * - Requests go to the network first and fall back to the cache, so an
+ *   installed app always gets updates when online and still opens offline.
+ * - Python packages (numpy, sympy…) come from a versioned CDN: cached the first
+ *   time they're used, then served from the cache.
+ * - Each build has its own cache; old ones are deleted once the new one is ready.
+ */
+const BUILD = 'dev' // replaced at build time
+const PRECACHE = [] // replaced at build time: every file of this app, relative to the scope
+
+const APP = new URL(self.registration.scope).pathname.endsWith('/app/') ? 'marginalia-app' : 'marginalia-viewer'
+const CACHE = `${APP}-${BUILD}`
+const PACKAGES = 'marginalia-pyodide-packages'
+const PACKAGE_HOST = 'https://cdn.jsdelivr.net/pyodide/'
 
 self.addEventListener('install', (e) => {
-  // The app shell, so the first offline launch works.
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './manifest.webmanifest']).catch(() => {})).then(() => self.skipWaiting()))
+  e.waitUntil(
+    caches
+      .open(CACHE)
+      .then(async (c) => {
+        // One by one, so a single failure doesn't stop the rest (retried later as files are used).
+        for (const path of ['./', './manifest.webmanifest', ...PRECACHE]) await c.add(new Request(path, { cache: 'reload' })).catch(() => {})
+      })
+      .then(() => self.skipWaiting()),
+  )
 })
 
-// The page sends everything it loaded before this worker took over.
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(`${APP}-`) && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  )
+})
+
+// The page sends everything it loaded before this worker took over (dev builds have no precache list).
 self.addEventListener('message', (e) => {
   if (e.data?.type !== 'cache' || !Array.isArray(e.data.urls)) return
   const urls = e.data.urls.filter((u) => {
@@ -18,13 +48,26 @@ self.addEventListener('message', (e) => {
       return false
     }
   })
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(urls.map((u) => c.add(u).catch(() => {})))))
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(urls.map((u) => c.match(u).then((hit) => hit || c.add(u)).catch(() => {})))))
 })
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 
 self.addEventListener('fetch', (e) => {
   const req = e.request
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return
+  if (req.method !== 'GET') return
+  // Python packages: versioned and never change, so cache first.
+  if (req.url.startsWith(PACKAGE_HOST)) {
+    e.respondWith(
+      caches.open(PACKAGES).then(async (cache) => {
+        const hit = await cache.match(req)
+        if (hit) return hit
+        const res = await fetch(req)
+        if (res.ok) cache.put(req, res.clone())
+        return res
+      }),
+    )
+    return
+  }
+  if (new URL(req.url).origin !== self.location.origin) return
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       try {
@@ -32,7 +75,7 @@ self.addEventListener('fetch', (e) => {
         if (res.ok) cache.put(req, res.clone())
         return res
       } catch (err) {
-        const hit = (await cache.match(req)) || (req.mode === 'navigate' && (await cache.match('./')))
+        const hit = (await cache.match(req, { ignoreSearch: req.mode === 'navigate' })) || (req.mode === 'navigate' && (await cache.match('./')))
         if (hit) return hit
         throw err
       }

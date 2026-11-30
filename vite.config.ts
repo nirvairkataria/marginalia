@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import react from '@vitejs/plugin-react'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -38,11 +39,50 @@ function pyodideAssets(): Plugin {
   }
 }
 
+/**
+ * Web apps: write the list of every built file (and a build id) into sw.js,
+ * so the installed app downloads everything up front and works fully offline.
+ * The desktop app doesn't use the service worker.
+ */
+function precacheList(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'marginalia-precache',
+    apply: 'build',
+    configResolved(c) {
+      outDir = c.build.outDir
+    },
+    closeBundle() {
+      const root = path.resolve(__dirname, outDir)
+      const sw = path.join(root, 'sw.js')
+      if (!fs.existsSync(sw)) return
+      const files: string[] = []
+      const walk = (dir: string, rel: string) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          const p = rel ? `${rel}/${e.name}` : e.name
+          if (e.isDirectory()) {
+            // Another app built into a subfolder (the editor in app/) has its own worker.
+            if (fs.existsSync(path.join(dir, e.name, 'sw.js'))) continue
+            walk(path.join(dir, e.name), p)
+          } else if (!/^(sw\.js|.*\.map)$/.test(e.name) && !p.endsWith('.map')) files.push(p)
+        }
+      }
+      walk(root, '')
+      const build = crypto.createHash('sha256').update(files.map((f) => f + fs.statSync(path.join(root, f)).size).join('|')).digest('hex').slice(0, 12)
+      const src = fs
+        .readFileSync(sw, 'utf8')
+        .replace("const BUILD = 'dev'", `const BUILD = '${build}'`)
+        .replace('const PRECACHE = []', `const PRECACHE = ${JSON.stringify(files.map((f) => `./${f}`))}`)
+      fs.writeFileSync(sw, src)
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   // GitHub Pages serves the viewer from /<repo>/; the desktop app uses /.
   base: process.env.VITE_BASE ?? '/',
-  plugins: [react(), pyodideAssets()],
+  plugins: [react(), pyodideAssets(), precacheList()],
   // Tauri expects a fixed port; a desktop app ships one bundle, so large chunks are fine.
   server: { port: 5173, strictPort: true },
   clearScreen: false,
