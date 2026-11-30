@@ -803,6 +803,15 @@ button {
   pointer-events: auto;
 }
 
+/* A pen side button / eraser end is held (any tool): same, so Windows can't
+   turn the stroke into text and the button's tool (lasso, eraser) gets it. */
+.page.pen-hw {
+  touch-action: none;
+}
+.page.pen-hw .ProseMirror {
+  pointer-events: none;
+}
+
 /* ---------- Canvas blocks ---------- */
 
 .canvas-block {
@@ -3632,4 +3641,119 @@ button.live-presence:hover {
   inset: 0;
   opacity: 0;
   cursor: pointer;
+}
+
+/* Lasso selection menu (bottom of the screen) */
+.ink-sel-menu {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 14px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
+  border: 1px solid var(--rule);
+  font: 13px var(--font-ui);
+  color: var(--ink);
+}
+.ink-sel-count {
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.ink-sel-colors {
+  display: flex;
+  gap: 5px;
+}
+.ink-sel-swatch {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+.ink-sel-swatch.active {
+  box-shadow: 0 0 0 2px var(--menu-bg), 0 0 0 4px var(--accent);
+}
+.ink-sel-custom {
+  position: relative;
+  overflow: hidden;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+.ink-sel-custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ink-sel-field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ink-sel-field > span {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.ink-sel-field .tb-width {
+  width: 52px;
+  box-sizing: border-box;
+  padding: 3px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 12px var(--font-ui);
+  text-align: right;
+}
+.ink-sel-field input[type='range'] {
+  width: 90px;
+  accent-color: var(--accent);
+}
+.ink-sel-step,
+.ink-sel-btn {
+  flex: none;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: 13px var(--font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ink-sel-step {
+  padding: 0;
+  font-size: 16px;
+}
+.ink-sel-btn:hover,
+.ink-sel-step:hover {
+  background: var(--accent-soft);
+}
+.ink-sel-btn.danger {
+  color: #e03131;
+}
+@media (pointer: coarse) {
+  .ink-sel-swatch {
+    width: 28px;
+    height: 28px;
+  }
+  .ink-sel-step,
+  .ink-sel-btn {
+    height: 38px;
+    min-width: 38px;
+  }
 }
