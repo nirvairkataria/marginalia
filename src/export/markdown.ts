@@ -88,6 +88,9 @@ async function block(n: JSONContent, ctx: Ctx): Promise<string> {
       return `\`\`\`${a.language ?? ''}\n${(n.content ?? []).map((t) => t.text ?? '').join('')}\n\`\`\``
     case 'blockMath':
       return `$$\n${a.latex ?? ''}\n$$`
+    case 'pageBreak':
+      // Understood by Markdown-to-PDF tools (Pandoc with LaTeX, browsers printing HTML).
+      return '<div style="page-break-after: always"></div>'
     case 'horizontalRule':
       return '---'
     case 'bulletList':

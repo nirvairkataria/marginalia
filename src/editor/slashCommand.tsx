@@ -42,6 +42,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { title: 'Table', description: '3 × 3 table (Tab moves between cells)', icon: '▦', keywords: ['table', 'grid', 'matrix', 'rows', 'columns'], run: (e, r) => chainFor(e, r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
   { title: 'Image', description: 'Insert a picture (or paste / drop one)', icon: '🖼', keywords: ['image', 'picture', 'photo', 'screenshot', 'figure'], run: (e, r) => (chainFor(e, r).run(), pickAndInsertFiles(e, 'image/*')) },
   { title: 'PDF', description: 'Insert PDF pages to annotate', icon: '📄', keywords: ['pdf', 'slides', 'lecture', 'paper', 'worksheet', 'annotate'], run: (e, r) => (chainFor(e, r).run(), pickAndInsertFiles(e, 'application/pdf,.pdf')) },
+  { title: 'Page break', description: 'New page here in PDF export', icon: '⤓', keywords: ['pagebreak', 'pb', 'break', 'newpage', 'page'], run: (e, r) => chainFor(e, r).setPageBreak().run() },
   { title: 'Divider', description: 'Horizontal rule', icon: '—', shortcut: '---', keywords: ['hr', 'rule', 'separator', 'line'], run: (e, r) => chainFor(e, r).setHorizontalRule().run() },
 ]
 
