@@ -9,6 +9,8 @@ import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
+import Highlight from '@tiptap/extension-highlight'
+import { Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style'
 import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
 import type * as Y from 'yjs'
 import { fileBytes, putAsset } from './assets'
@@ -31,6 +33,12 @@ export function contentExtensions(doc: Y.Doc | null): AnyExtension[] {
       codeBlock: false, // replaced by CodeMirror-backed block
       link: { openOnClick: false, autolink: true },
     }),
+    // Text formatting bar: font, size, colour, highlight.
+    TextStyle,
+    Color,
+    FontFamily,
+    FontSize,
+    Highlight.configure({ multicolor: true }),
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: true } }),

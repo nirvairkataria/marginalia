@@ -6,6 +6,7 @@ import { attachInkInput } from './input'
 import { InkSurface } from './surface'
 import { getPageZoom, onPageZoom } from './zoom'
 import { VIEWER } from '../lib/mode'
+import { smartHighlight } from './smartHighlight'
 
 /**
  * Ink drawn directly on the page, over (pens) and under (highlighters) the
@@ -16,6 +17,11 @@ export function InkOverlay({ doc, editor, pageRef, readOnly }: { doc: Y.Doc; edi
   const underRef = useRef<HTMLCanvasElement>(null)
   const mainRef = useRef<HTMLCanvasElement>(null)
   const liveRef = useRef<HTMLCanvasElement>(null)
+  // Latest editor, for the smart highlighter (the surface outlives editor re-creation).
+  const editorRef = useRef(editor)
+  useEffect(() => {
+    editorRef.current = editor
+  }, [editor])
 
   useEffect(() => {
     const page = pageRef.current
@@ -46,6 +52,7 @@ export function InkOverlay({ doc, editor, pageRef, readOnly }: { doc: Y.Doc; edi
       viewport,
       size: () => ({ width: page.offsetWidth, height: page.offsetHeight }),
       anchors,
+      onStrokeEnd: (tool, points) => !readOnly && smartHighlight(editorRef.current, page, tool, points),
       onViewport: (top, height) => {
         for (const c of [under, main, live]) {
           c.style.top = `${top}px`

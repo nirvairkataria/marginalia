@@ -217,6 +217,16 @@ function ToolEditor({ tool, canDelete, onChange, onDelete, onDuplicate }: { tool
         </div>
       )}
 
+      {tool.kind === 'highlighter' && (
+        <label className="tb-field tb-check">
+          <input type="checkbox" checked={tool.smartText !== false} onChange={(e) => onChange({ smartText: e.target.checked })} />
+          <span>
+            <strong>Smart highlighting</strong>
+            <small>Running along typed text highlights the text itself</small>
+          </span>
+        </label>
+      )}
+
       {tool.kind === 'pen' && (
         <>
           <div className="tb-field">

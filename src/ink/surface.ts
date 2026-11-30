@@ -54,6 +54,12 @@ export interface SurfaceOptions {
    * GPU drivers paint a desynchronized canvas solid black, hiding the strokes.
    */
   lowLatency?: boolean
+  /**
+   * Called when a pen or highlighter stroke ends, with its points in screen
+   * (client) coordinates. Return true to use the stroke for something else
+   * (e.g. highlighting typed text) instead of keeping it as ink.
+   */
+  onStrokeEnd?: (tool: ToolPreset, points: { x: number; y: number }[]) => boolean
   /** Called after the canvases are positioned for a new viewport. */
   onViewport?: (top: number, height: number) => void
 }
@@ -400,6 +406,16 @@ export class InkSurface {
       const tool = m.tool
       let pts = m.pts
       if (pts.length === 3) pts = [pts[0], pts[1], pts[2], pts[0] + 0.1, pts[1] + 0.1, pts[2]] // a dot
+      if (this.opts.onStrokeEnd) {
+        const r = this.opts.origin.getBoundingClientRect()
+        const z = this.opts.zoom()
+        const client: { x: number; y: number }[] = []
+        for (let i = 0; i < pts.length; i += 3) client.push({ x: r.left + pts[i] * z, y: r.top + pts[i + 1] * z })
+        if (this.opts.onStrokeEnd(tool, client)) {
+          this.requestLive()
+          return
+        }
+      }
       const base = this.draftStroke(tool, pts, m.sim)
       const stroke = this.place({ ...base, id: this.newId(), z: this.nextZ() }, pts)
       this.tx(() => this.map.set(stroke.id, stroke))
