@@ -116,7 +116,21 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     penNearTimer = window.setTimeout(() => page.classList.remove('pen-near'), 1200)
   }
 
+  /*
+   * A side button or the eraser end held while the pen hovers: make the text
+   * ignore the pen before it lands. Otherwise, with the text tool selected,
+   * Windows' pen handwriting can take the stroke over typed text and the
+   * button's tool (lasso, eraser…) never sees it.
+   */
+  const hardwareHover = (e: PointerEvent) => {
+    if (e.pointerType !== 'pen') return
+    const held = sideButton(e) !== 0 || isEraserEnd(e)
+    if (held) page.classList.add('pen-hw')
+    else if (!active) page.classList.remove('pen-hw')
+  }
+
   const onDown = (e: PointerEvent) => {
+    hardwareHover(e)
     if (e.pointerType === 'pen') penNear(e)
     if ((e.target as HTMLElement).closest('[data-ink-ignore]')) return
     const s = getSettings()
@@ -130,6 +144,9 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (sideButton(e)) lastSideButton = performance.now()
     let tool = toolFor(e)
+    // Pen tip on a lasso selection drags it even with the text tool selected
+    // (e.g. after lassoing with the side button while the pen writes text).
+    if (!tool && e.pointerType === 'pen' && hardwareTool(e) === null && selectionSurface()?.hitsSelection(e)) tool = presetFor('lasso')
     if (!tool) return
     if (active) return
     const hardware = hardwareTool(e) !== null
@@ -153,6 +170,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   }
 
   const onMove = (e: PointerEvent) => {
+    hardwareHover(e)
     if (e.pointerType === 'pen') penNear(e)
     if (active && e.pointerId === active.id) {
       e.preventDefault()
@@ -167,6 +185,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   }
 
   const onUp = (e: PointerEvent) => {
+    if (e.pointerType === 'pen' && !(sideButton(e) || isEraserEnd(e))) page.classList.remove('pen-hw')
     if (!active || e.pointerId !== active.id) return
     e.preventDefault()
     active.surface.end()

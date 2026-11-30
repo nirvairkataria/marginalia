@@ -133,8 +133,10 @@ export function TextBar({ editor, position }: { editor: Editor; position: string
           value={sizeText}
           onChange={(e) => {
             setSizeText(e.target.value)
-            // Picking from the list applies straight away; typing applies on Enter / leaving the box.
-            if (SIZES.includes(Number(e.target.value))) applySize(e.target.value)
+            // Picking from the list applies straight away; typing (e.g. "12.5") applies on Enter / leaving the box,
+            // so the editor doesn't take the focus back halfway through a number.
+            const kind = (e.nativeEvent as InputEvent).inputType
+            if ((!kind || kind === 'insertReplacementText') && SIZES.includes(Number(e.target.value))) applySize(e.target.value)
           }}
           onKeyDown={(e) => {
             e.stopPropagation()

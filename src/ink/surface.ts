@@ -75,6 +75,14 @@ type Mode =
 
 let surfaceWithSelection: InkSurface | null = null
 
+/** Lasso selection appeared, changed or was cleared (for the selection menu). */
+const selectionListeners = new Set<() => void>()
+export function onInkSelectionChange(fn: () => void): () => void {
+  selectionListeners.add(fn)
+  return () => selectionListeners.delete(fn)
+}
+const selectionChanged = () => selectionListeners.forEach((l) => l())
+
 export function clearAllSelections() {
   surfaceWithSelection?.clearSelection()
 }
@@ -427,7 +435,10 @@ export class InkSurface {
           const { dx, dy } = this.offset(s)
           if (strokeInLasso(s, dx, dy, m.poly)) this.selection.add(s.id)
         }
-        if (this.selection.size) surfaceWithSelection = this
+        if (this.selection.size) {
+          surfaceWithSelection = this
+          selectionChanged()
+        }
       }
     } else if (m.type === 'move' || m.type === 'scale') {
       const t = m.type === 'move' ? (x: number, y: number): [number, number] => [x + m.dx, y + m.dy] : (x: number, y: number): [number, number] => [m.ox + (x - m.ox) * m.k, m.oy + (y - m.oy) * m.k]
@@ -529,6 +540,7 @@ export class InkSurface {
     this.hidden.clear()
     if (surfaceWithSelection === this) surfaceWithSelection = null
     this.requestRender()
+    selectionChanged()
   }
 
   deleteSelected() {
@@ -552,16 +564,33 @@ export class InkSurface {
     })
     this.selection = new Set(ids)
     this.requestRender()
+    selectionChanged()
+  }
+
+  /** The selected strokes (for the selection menu). */
+  selectedStrokes(): Stroke[] {
+    const out: Stroke[] = []
+    for (const id of this.selection) {
+      const s = this.map.get(id)
+      if (s) out.push(s)
+    }
+    return out
+  }
+
+  /** Change every selected stroke, in one undo step. */
+  patchSelected(fn: (s: Stroke) => Stroke) {
+    this.tx(() => {
+      for (const id of this.selection) {
+        const s = this.map.get(id)
+        if (s) this.map.set(id, fn(s))
+      }
+    })
+    selectionChanged()
   }
 
   /** Recolour the selected strokes (e.g. picking a pen while strokes are lassoed). */
   recolorSelected(color: string) {
-    this.tx(() => {
-      for (const id of this.selection) {
-        const s = this.map.get(id)
-        if (s) this.map.set(id, { ...s, color })
-      }
-    })
+    this.patchSelected((s) => ({ ...s, color }))
   }
 
   isBusy() {

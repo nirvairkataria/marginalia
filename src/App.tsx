@@ -22,6 +22,7 @@ import { LivePresence } from './collab/LivePresence'
 import { ShareDialog } from './collab/ShareDialog'
 import { closeCanvasFullscreen } from './editor/canvasFullscreen'
 import { VIEWER } from './lib/mode'
+import { InkSelectionMenu } from './ui/InkSelectionMenu'
 import { TextBar } from './ui/TextBar'
 import { UpdateBanner } from './ui/Updates'
 import { createNote, ensureFirstNote, trashNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
@@ -257,6 +258,7 @@ export default function App() {
         {!VIEWER && <OutputPanel />}
       </main>
       {!VIEWER && <UpdateBanner />}
+      {!VIEWER && !viewOnly && <InkSelectionMenu />}
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       {!VIEWER && <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} note={activeMeta} live={live} onOpenSettings={() => (setShareOpen(false), setSettingsOpen(true))} />}
       {!VIEWER && <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} noteId={activeId} page={pageRef.current} doc={ydoc} />}
