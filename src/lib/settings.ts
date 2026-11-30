@@ -34,6 +34,14 @@ export interface CollabSettings {
 
 const CURSOR_COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#c2255c', '#7048e8', '#0c8599', '#e67700']
 
+/** Colour presets: ink (pens, lasso menu), highlight (highlighters, text highlight), text (text colour). */
+export type PaletteKind = 'ink' | 'highlight' | 'text'
+export const DEFAULT_PALETTES: Record<PaletteKind, string[]> = {
+  ink: ['#1d232b', '#5b6573', '#ffffff', '#d0312d', '#e8702a', '#f2b705', '#2e9e4f', '#14917f', '#1f5fbf', '#6b3fd4', '#c2389b', '#8a5a2b'],
+  highlight: ['#ffd400', '#ff9f1c', '#7ee081', '#5ad1f5', '#ff7eb6', '#b69cff'],
+  text: ['#1d232b', '#5b6573', '#d0312d', '#e8590c', '#e6a700', '#2f9e44', '#0c8599', '#1f5fbf', '#7048e8', '#c2255c'],
+}
+
 export interface Settings {
   theme: ThemeSetting
   /** 'latex': raw LaTeX box front and centre. 'visual': Word-style typing, LaTeX hidden. */
@@ -58,6 +66,8 @@ export interface Settings {
   tools: ToolPreset[]
   site: SiteSettings
   collab: CollabSettings
+  /** Your colour presets (missing kinds use the defaults). */
+  palettes?: Partial<Record<PaletteKind, string[]>>
   /** null = text tool */
   activeToolId: string | null
   /** Tool used when a pen touches down while the text tool is active */
@@ -114,6 +124,19 @@ function load(): Settings {
 
 let current = load()
 const listeners = new Set<() => void>()
+
+export function paletteOf(kind: PaletteKind, s: Settings = current): string[] {
+  return s.palettes?.[kind] ?? DEFAULT_PALETTES[kind]
+}
+
+export function setPalette(kind: PaletteKind, colors: string[] | null) {
+  updateSettings((cur) => {
+    const next = { ...(cur.palettes ?? {}) }
+    if (colors) next[kind] = colors
+    else delete next[kind]
+    return { palettes: next }
+  })
+}
 
 export function getSettings(): Settings {
   return current

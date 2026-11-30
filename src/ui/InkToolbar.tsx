@@ -4,6 +4,7 @@ import { PEN_TYPES, type ToolKind, type ToolPreset } from '../ink/types'
 import { redo, undo } from '../ink/undo'
 import { adaptColor, DEFAULT_SENSITIVITY } from '../ink/render'
 import { isDark, newToolId, updateSettings, useSettings } from '../lib/settings'
+import { ColorPalette } from './ColorPalette'
 import { CanvasIcon, PlusIcon, RedoIcon, TextIcon, ToolIcon, UndoIcon } from './icons'
 
 /**
@@ -12,8 +13,6 @@ import { CanvasIcon, PlusIcon, RedoIcon, TextIcon, ToolIcon, UndoIcon } from './
  * reorder, "+" to add more.
  */
 
-const PALETTE = ['#1d232b', '#5b6573', '#ffffff', '#d0312d', '#e8702a', '#f2b705', '#2e9e4f', '#14917f', '#1f5fbf', '#6b3fd4', '#c2389b', '#8a5a2b']
-const HIGHLIGHT_PALETTE = ['#ffd400', '#ff9f1c', '#7ee081', '#5ad1f5', '#ff7eb6', '#b69cff']
 
 const KIND_LABEL: Record<ToolKind, string> = { pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', lasso: 'Lasso' }
 
@@ -182,7 +181,6 @@ export function InkToolbar({ onInsertCanvas }: { onInsertCanvas: () => void }) {
 
 function ToolEditor({ tool, canDelete, onChange, onDelete, onDuplicate }: { tool: ToolPreset; canDelete: boolean; onChange: (p: Partial<ToolPreset>) => void; onDelete: () => void; onDuplicate: () => void }) {
   const inky = tool.kind === 'pen' || tool.kind === 'highlighter'
-  const palette = tool.kind === 'highlighter' ? HIGHLIGHT_PALETTE : PALETTE
   const [minW, maxW, stepW] = tool.kind === 'pen' ? [0.5, 24, 0.5] : tool.kind === 'highlighter' ? [6, 48, 1] : [4, 96, 2]
   return (
     <div className="tb-pop tb-editor" role="dialog" aria-label={`Edit ${tool.name}`}>
@@ -190,14 +188,7 @@ function ToolEditor({ tool, canDelete, onChange, onDelete, onDuplicate }: { tool
 
       {inky && (
         <div className="tb-field">
-          <div className="tb-colors">
-            {palette.map((c) => (
-              <button key={c} className={`tb-color${c === tool.color ? ' active' : ''}`} style={{ background: c }} title={c} aria-label={`Colour ${c}`} onClick={() => onChange({ color: c })} />
-            ))}
-            <label className="tb-color tb-color-custom" title="Custom colour">
-              <input type="color" value={tool.color} onChange={(e) => onChange({ color: e.target.value })} />
-            </label>
-          </div>
+          <ColorPalette kind={tool.kind === 'highlighter' ? 'highlight' : 'ink'} value={tool.color} onPick={(color) => onChange({ color })} />
         </div>
       )}
 
