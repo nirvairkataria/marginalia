@@ -4089,3 +4089,6 @@ button.live-presence:hover {
     padding: 8px 12px;
   }
 }
+.ink-pad-placeholder[hidden] {
+  display: none;
+}

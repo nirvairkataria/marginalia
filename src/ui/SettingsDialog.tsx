@@ -5,6 +5,7 @@ import { useLibrarySync } from '../collab/library'
 import { LibrarySyncSection } from '../collab/LibrarySyncSection'
 import { useStorageState } from '../lib/storage'
 import { VIEWER } from '../lib/mode'
+import { HandwritingSetting } from '../hwmath/HandwritingSetting'
 import { PenTest } from './PenTest'
 import { AboutSection } from './Updates'
 import { updateSettings, useSettings, type PenButtonAction, type Settings } from '../lib/settings'
@@ -189,6 +190,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
               <span>Default typing style</span>
               <Choice name="mathInput" value={s.mathInput} options={[{ value: 'latex', label: 'LaTeX' }, { value: 'visual', label: 'Visual (Word-style)' }]} />
             </div>
+            <HandwritingSetting />
             <div className="setting-row">
               <span>When pasting LaTeX</span>
               <Choice name="pasteLatex" value={s.pasteLatex} options={[{ value: 'ask', label: 'Ask' }, { value: 'latex', label: 'Equations' }, { value: 'text', label: 'Plain text' }]} />

@@ -97,6 +97,9 @@ function ortAssets(): Plugin {
         const type = ORT_FILES[file]
         if (!type) return next()
         res.setHeader('Content-Type', type)
+        // Thread workers must be isolated like the page, or they can't share memory.
+        res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless')
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
         fs.createReadStream(path.join(dir, file)).pipe(res)
       })
     },

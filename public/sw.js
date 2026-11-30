@@ -51,6 +51,20 @@ self.addEventListener('message', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(urls.map((u) => c.match(u).then((hit) => hit || c.add(u)).catch(() => {})))))
 })
 
+/*
+ * Cross-origin isolation (lets handwriting recognition use several CPU threads).
+ * GitHub Pages can't send these headers, so the worker adds them to the app's
+ * own responses; from the second launch the page is isolated.
+ */
+function isolate(res) {
+  if (!res || res.type === 'opaque' || res.status === 0) return res
+  const h = new Headers(res.headers)
+  h.set('Cross-Origin-Opener-Policy', 'same-origin')
+  h.set('Cross-Origin-Embedder-Policy', 'credentialless')
+  h.set('Cross-Origin-Resource-Policy', 'same-origin')
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h })
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET') return
@@ -73,10 +87,10 @@ self.addEventListener('fetch', (e) => {
       try {
         const res = await fetch(req)
         if (res.ok) cache.put(req, res.clone())
-        return res
+        return isolate(res)
       } catch (err) {
         const hit = (await cache.match(req, { ignoreSearch: req.mode === 'navigate' })) || (req.mode === 'navigate' && (await cache.match('./')))
-        if (hit) return hit
+        if (hit) return isolate(hit)
         throw err
       }
     }),
