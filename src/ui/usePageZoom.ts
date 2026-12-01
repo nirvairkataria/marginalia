@@ -68,9 +68,53 @@ export function usePageZoom(pageWidth: number) {
     commitFrame.current = requestAnimationFrame(() => setUser(userRef.current))
   }, [])
 
-  /** Page point under a screen point, at the current zoom. */
+  /*
+   * While pinching (or turning the wheel), the page is only scaled visually (a GPU
+   * transform: smooth on tablets); the real zoom (which lays the whole note out again
+   * and redraws the ink) is applied once, when the gesture ends.
+   */
+  const preview = useRef<{ z0: number; left: number; top: number; nu: number; u: number; v: number; cx: number; cy: number } | null>(null)
+  const pageEl = () => scrollerRef.current?.querySelector<HTMLElement>(':scope > .page') ?? null
+
+  const show = useCallback((nextUser: number, u: number, v: number, cx: number, cy: number) => {
+    const page = pageEl()
+    if (!page) return
+    const f = fitRef.current
+    const nu = Math.min(MAX_ZOOM / f, Math.max(MIN_USER, nextUser))
+    const z = total(f, nu)
+    let p = preview.current
+    if (!p) {
+      const r = page.getBoundingClientRect()
+      p = preview.current = { z0: total(f, userRef.current), left: r.left, top: r.top, nu, u, v, cx, cy }
+      page.style.transformOrigin = '0 0'
+      page.style.willChange = 'transform'
+    }
+    Object.assign(p, { nu, u, v, cx, cy })
+    // Page point (u, v) at the screen point (cx, cy). Lengths inside the page are zoomed by z0.
+    const tx = cx - (p.left + u * z)
+    const ty = cy - (p.top + v * z)
+    page.style.transform = `translate(${tx / p.z0}px, ${ty / p.z0}px) scale(${z / p.z0})`
+  }, [])
+
+  const settle = useCallback(() => {
+    const p = preview.current
+    const page = pageEl()
+    if (!p || !page) return
+    preview.current = null
+    page.style.transform = ''
+    page.style.transformOrigin = ''
+    page.style.willChange = ''
+    apply(p.nu, p.u, p.v, p.cx, p.cy)
+  }, [apply])
+
+  /** Page point under a screen point (also while a zoom is being previewed). */
   const pagePoint = useCallback((cx: number, cy: number) => {
-    const page = scrollerRef.current?.querySelector<HTMLElement>(':scope > .page')
+    const p = preview.current
+    if (p) {
+      const z = total(fitRef.current, p.nu)
+      return { u: p.u + (cx - p.cx) / z, v: p.v + (cy - p.cy) / z }
+    }
+    const page = pageEl()
     if (!page) return null
     const r = page.getBoundingClientRect()
     const z = total(fitRef.current, userRef.current)
@@ -97,11 +141,17 @@ export function usePageZoom(pageWidth: number) {
     if (!el) return
 
     // Ctrl + wheel (and touchpad pinch, which browsers send as Ctrl + wheel).
+    let wheelTimer = 0
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY
-      zoomBy(Math.exp(-dy * 0.0015), e.clientX, e.clientY)
+      const p = pagePoint(e.clientX, e.clientY)
+      if (!p) return
+      const current = preview.current?.nu ?? userRef.current
+      show(current * Math.exp(-dy * 0.0015), p.u, p.v, e.clientX, e.clientY)
+      window.clearTimeout(wheelTimer)
+      wheelTimer = window.setTimeout(settle, 160)
     }
 
     // Two-finger pinch: zoom and pan together, the page following the fingers.
@@ -123,10 +173,13 @@ export function usePageZoom(pageWidth: number) {
       if (!pinch || e.touches.length !== 2) return
       if (e.cancelable) e.preventDefault()
       const t = two(e)
-      apply(pinch.user0 * (t.d / pinch.d0), pinch.u, pinch.v, t.x, t.y)
+      show(pinch.user0 * (t.d / pinch.d0), pinch.u, pinch.v, t.x, t.y)
     }
     const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) pinch = null
+      if (e.touches.length < 2 && pinch) {
+        pinch = null
+        settle()
+      }
     }
 
     const onKey = (e: KeyboardEvent) => {
@@ -162,7 +215,7 @@ export function usePageZoom(pageWidth: number) {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('wheel', blockAppZoom)
     }
-  }, [apply, pagePoint, zoomBy, reset])
+  }, [show, settle, pagePoint, zoomBy, reset])
 
   return { scrollerRef, zoom, userZoom: user, resetZoom: reset, zoomBy }
 }
