@@ -1,3 +1,4 @@
+import katex from 'katex'
 import { useSyncExternalStore } from 'react'
 import { CACHE_NAME, fileUrl, MODEL_BYTES, MODEL_FILES, modelBase } from './model'
 import { NATIVE, nativeHasFiles, nativeRecognize, nativeRemove, nativeSave } from './native'
@@ -301,6 +302,16 @@ function getTokenizer(): Promise<LatexTokenizer> {
   return tokenizer
 }
 
+/** Alternatives are only offered if they're valid LaTeX. */
+function renders(latex: string): boolean {
+  try {
+    katex.renderToString(latex, { throwOnError: true, displayMode: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
 let nativeStarted = false
 async function recognizeNative(strokes: Stroke[], mode: 'quick' | 'best'): Promise<Readings> {
   const tok = await getTokenizer()
@@ -318,7 +329,7 @@ async function recognizeNative(strokes: Stroke[], mode: 'quick' | 'best'): Promi
     const out: string[] = []
     for (const reading of r.readings) {
       const latex = cleanLatex(tok.decode(reading.ids))
-      if (latex && !out.some((x) => sameReading(x, latex))) out.push(latex)
+      if (latex && !out.some((x) => sameReading(x, latex)) && (!out.length || renders(latex))) out.push(latex)
       if (out.length === 3) break
     }
     return { latex: out, final: mode === 'best' }
