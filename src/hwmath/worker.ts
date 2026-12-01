@@ -9,7 +9,10 @@ import { LatexTokenizer, type TokenizerData } from './tokenizer'
  * greedy step-by-step decoder that reuses its attention cache.
  */
 
-type Req = { type: 'load'; base: string; wasmBase: string } | { type: 'recognize'; id: number; strokes: Stroke[] }
+let simulateHang = false
+type Req = { type: 'load'; base: string; wasmBase: string; threads: number; simulateHang?: boolean } | { type: 'recognize'; id: number; strokes: Stroke[] }
+
+const stage = (text: string) => self.postMessage({ type: 'stage', text })
 
 let encoder: ort.InferenceSession | null = null
 let decoder: ort.InferenceSession | null = null
@@ -28,15 +31,24 @@ async function file(base: string, path: string): Promise<Response> {
   return hit
 }
 
-async function load(base: string, wasmBase: string) {
+async function load(base: string, wasmBase: string, threads: number) {
   ort.env.wasm.wasmPaths = wasmBase
-  // Threads need a cross-origin-isolated page; otherwise one thread.
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1
+  // Threads need a cross-origin-isolated page (and the main thread may ask for one thread
+  // after a multi-threaded start failed on this device).
+  const n = self.crossOriginIsolated ? Math.max(1, Math.min(threads, navigator.hardwareConcurrency || 2)) : 1
+  ort.env.wasm.numThreads = n
   const opts: ort.InferenceSession.SessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }
+  stage('Loading the model…')
   const [tok, enc, dec] = await Promise.all(MODEL_FILES.map((f) => file(base, f.path)))
   tokenizer = new LatexTokenizer((await tok.json()) as TokenizerData)
-  encoder = await ort.InferenceSession.create(new Uint8Array(await enc.arrayBuffer()), opts)
-  decoder = await ort.InferenceSession.create(new Uint8Array(await dec.arrayBuffer()), opts)
+  const encBytes = new Uint8Array(await enc.arrayBuffer())
+  const decBytes = new Uint8Array(await dec.arrayBuffer())
+  stage(`Starting the engine (${n === 1 ? '1 thread' : `${n} threads`})…`)
+  // Development only: simulate a multi-threaded start that never finishes (to test the fallback).
+  if (import.meta.env.DEV && simulateHang && n > 1) await new Promise(() => {})
+  encoder = await ort.InferenceSession.create(encBytes, opts)
+  decoder = await ort.InferenceSession.create(decBytes, opts)
+  self.postMessage({ type: 'threads', n })
 }
 
 async function recognize(strokes: Stroke[]): Promise<string> {
@@ -91,7 +103,8 @@ self.onmessage = async (e: MessageEvent<Req>) => {
   const msg = e.data
   if (msg.type === 'load') {
     try {
-      loading ??= load(msg.base, msg.wasmBase)
+      simulateHang = !!msg.simulateHang
+      loading ??= load(msg.base, msg.wasmBase, msg.threads)
       await loading
       self.postMessage({ type: 'loaded' })
     } catch (err) {
