@@ -12,8 +12,8 @@ import { ColorPalette } from './ColorPalette'
 const FONTS: { label: string; value: string }[] = [
   { label: 'Default', value: '' },
   { label: 'Sans serif', value: 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif' },
-  { label: 'Serif', value: 'Georgia, Cambria, "Times New Roman", serif' },
-  { label: 'Monospace', value: 'ui-monospace, Consolas, "Cascadia Mono", Menlo, monospace' },
+  { label: 'Serif', value: 'Gelasio, Georgia, serif' },
+  { label: 'Monospace', value: '"Cascadia Code", ui-monospace, Consolas, monospace' },
   { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
   { label: 'Calibri', value: 'Calibri, Carlito, sans-serif' },
   { label: 'Cambria', value: 'Cambria, Caladea, serif' },
