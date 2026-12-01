@@ -812,6 +812,8 @@ button {
    turn the stroke into text and the button's tool (lasso, eraser) gets it. */
 .page.pen-hw {
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .page.pen-hw .ProseMirror {
   pointer-events: none;

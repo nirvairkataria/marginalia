@@ -225,7 +225,11 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
    */
   const hardwareHover = (e: PointerEvent) => {
     if (e.pointerType !== 'pen') return
-    const held = sideButton(e) !== 0 || (isEraserEnd(e) && (getSettings().penEraser ?? 'eraser') !== 'none')
+    // The S Pen's button held in the air (Chrome on Android) counts too: switching the page's
+    // scrolling and text selection off before the pen lands is what stops Chrome taking the
+    // stroke for its own text selection (as in the pen test box, where the button works).
+    const air = (e.buttons & 1) !== 0 && e.pressure === 0 && !penContact.has(e.pointerId) && getSettings().penButton1 !== 'none'
+    const held = sideButton(e) !== 0 || air || (isEraserEnd(e) && (getSettings().penEraser ?? 'eraser') !== 'none')
     if (held) page.classList.add('pen-hw')
     else if (!active) page.classList.remove('pen-hw')
   }
