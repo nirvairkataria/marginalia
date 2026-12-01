@@ -101,32 +101,56 @@ export function penSignal(e: PointerEvent): PenSignal | null {
 
 /*
  * Chrome on Android keeps the S Pen's button to itself while the pen touches the
- * screen, so a stroke can't say "the button is held". While the pen hovers,
- * though, the button shows (as the left button, with no contact). So, like a
- * pen's side button on Windows: while the button is held, the button's tool
- * (Settings → Side button; the eraser by default) is the active tool, and
- * letting go switches back to the tool you had.
+ * screen (a stroke made with it held never reaches the page), but shows it while
+ * the pen hovers (as the left button, with no contact). So, in the air:
+ *  - click the button: the button's tool (Settings → Side button; the eraser by
+ *    default) stays on; click again to go back to the tool you had;
+ *  - hold it: that tool while it's held (for strokes the system lets through).
  */
 let airHeld = false
-/** The tool to go back to when the button is let go (undefined: not switched). */
+let airSince = 0
+/** Tool to go back to when a hold ends (undefined: not switched by a hold). */
 let beforeAir: string | null | undefined
+/** Set while the button's tool is on from a click: the tool to go back to. */
+let sticky: { back: string | null; tool: string } | null = null
 const penContact = new Set<number>()
 let airWired = false
+const CLICK_MS = 600
 
-function airPress() {
+function buttonTool(): ToolPreset | null {
   const s = getSettings()
   const kind = s.penButton1 === 'none' ? null : s.penButton1
-  const tool = kind ? s.tools.find((t) => t.kind === kind) : null
+  return kind ? (s.tools.find((t) => t.kind === kind) ?? null) : null
+}
+
+function airPress() {
+  airSince = performance.now()
+  const s = getSettings()
+  // Picked another tool since the click: forget it.
+  if (sticky && s.activeToolId !== sticky.tool) sticky = null
+  if (sticky) return // a click will switch back on release
+  const tool = buttonTool()
   if (!tool || s.activeToolId === tool.id) return
   beforeAir = s.activeToolId
   updateSettings({ activeToolId: tool.id })
 }
 
 function airRelease() {
+  const click = performance.now() - airSince < CLICK_MS
+  if (sticky) {
+    if (click) {
+      const back = sticky.back
+      sticky = null
+      updateSettings({ activeToolId: back })
+    }
+    return
+  }
   if (beforeAir === undefined) return
   const back = beforeAir
   beforeAir = undefined
-  updateSettings({ activeToolId: back })
+  const tool = buttonTool()
+  if (click && tool) sticky = { back, tool: tool.id }
+  else updateSettings({ activeToolId: back })
 }
 
 function wireAirButton() {
