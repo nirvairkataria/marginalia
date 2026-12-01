@@ -1,4 +1,5 @@
 import * as Y from 'yjs'
+import { isDesktop } from '../lib/library/backends'
 import { getSettings, isDark, subscribeSettings } from '../lib/settings'
 import {
   drawStrokes,
@@ -52,8 +53,11 @@ export interface SurfaceOptions {
   adaptToDark?: boolean
   /**
    * Low-latency ("desynchronized") canvas for the stroke being drawn. Default
-   * true. Off for canvas blocks: inside their clipped, rounded box some Windows
-   * GPU drivers paint a desynchronized canvas solid black, hiding the strokes.
+   * true, but only ever used in the Windows desktop app: elsewhere (Android,
+   * iPad, other browsers) a desynchronized canvas can be painted solid black
+   * over the whole page, hiding the text and the finished strokes. Off for
+   * canvas blocks: inside their clipped, rounded box some Windows GPU drivers
+   * paint it black too.
    */
   lowLatency?: boolean
   /**
@@ -124,7 +128,7 @@ export class InkSurface {
     this.opts = opts
     this.map = opts.doc.getMap<Stroke>(`ink:${opts.id}`)
     // Request a low-latency canvas for the stroke being drawn (must come before any other getContext).
-    if (opts.lowLatency !== false) opts.live.getContext('2d', { desynchronized: true })
+    if (opts.lowLatency !== false && isDesktop()) opts.live.getContext('2d', { desynchronized: true })
     this.map.observe(this.onMapChange)
     addInkScope(this.map as Y.Map<unknown>)
     this.unsubscribe = subscribeSettings(() => this.requestRender())
