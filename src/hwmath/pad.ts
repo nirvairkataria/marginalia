@@ -66,6 +66,7 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
   const clearBtn = btn('Clear', 'Remove all strokes', () => {
     strokes = []
     latest = ''
+    shrink()
     redraw()
     showResult()
     if (live) opts.onLive!('')
@@ -110,6 +111,29 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
     undoBtn.disabled = !strokes.length
     clearBtn.disabled = !strokes.length
   }
+  /*
+   * Room to write more: when the writing gets near the bottom (e.g. the
+   * denominator of a fraction), the pad grows downwards. Clear shrinks it back.
+   */
+  const GROW_MARGIN = 56
+  const GROW_STEP = 110
+  const MAX_HEIGHT = 720
+  let baseHeight = 0
+  const grow = () => {
+    const h = area.getBoundingClientRect().height
+    if (!baseHeight) baseHeight = h
+    const pts = current ? [...strokes.flat(), ...current] : strokes.flat()
+    if (!pts.length) return
+    // Point positions are in the canvas's own CSS pixels (the page may be zoomed).
+    const scale = canvas.height / (window.devicePixelRatio || 1) / h || 1
+    const lowest = Math.max(...pts.map((q) => q.y)) / scale
+    if (lowest > h - GROW_MARGIN && h < MAX_HEIGHT) area.style.height = `${Math.min(MAX_HEIGHT, h + GROW_STEP)}px`
+  }
+  const shrink = () => {
+    area.style.height = ''
+    baseHeight = 0
+  }
+
   const ro = new ResizeObserver(resize)
   ro.observe(area)
 
@@ -167,7 +191,10 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
       if (erasing) erased = eraseAt(pos(ev)) || erased
       else current?.push(pos(ev))
     }
-    if (!erasing) redraw()
+    if (!erasing) {
+      grow()
+      redraw()
+    }
   })
   const end = (e: PointerEvent) => {
     if (e.pointerId !== pointer) return
@@ -274,6 +301,7 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
     clear: () => {
       strokes = []
       latest = ''
+      shrink()
       redraw()
       showResult()
     },

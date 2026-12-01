@@ -493,6 +493,7 @@ button {
 }
 
 .math-panel {
+  position: relative; /* so z-index applies: above the page's ink layers */
   z-index: 30;
   background: var(--menu-bg);
   border-radius: 10px;
@@ -4009,6 +4010,7 @@ button.live-presence:hover {
 .ink-pad-area {
   position: relative;
   height: 170px;
+  transition: height 0.15s ease-out;
   border: 1.5px dashed var(--rule);
   border-radius: 10px;
   background: var(--paper);
