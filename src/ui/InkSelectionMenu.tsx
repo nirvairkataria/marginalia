@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyInkSelection } from '../ink/clipboard'
 import { onInkSelectionChange, selectionSurface } from '../ink/surface'
 import { adaptColor } from '../ink/render'
 import { isDark, useSettings } from '../lib/settings'
@@ -113,6 +114,12 @@ export function InkSelectionMenu() {
         </button>
       )}
       <span className="tb-sep" />
+      <button className="ink-sel-btn" title="Cut (Ctrl+X)" onClick={() => copyInkSelection('cut')}>
+        Cut
+      </button>
+      <button className="ink-sel-btn" title="Copy (Ctrl+C). Paste with Ctrl+V, or tap with the lasso where it should go" onClick={() => copyInkSelection('copy')}>
+        Copy
+      </button>
       <button className="ink-sel-btn" title="Duplicate (Ctrl+D)" onClick={() => sel()?.duplicateSelected()}>
         Duplicate
       </button>
