@@ -101,21 +101,33 @@ export function penSignal(e: PointerEvent): PenSignal | null {
 
 /*
  * Chrome on Android keeps the S Pen's button to itself while the pen touches the
- * screen (it selects text), so the page never sees a stroke made with it held.
- * While the pen hovers, though, the button shows (as the left button, with no
- * contact). So:
- *  - click the button in the air: switch to the button's tool (Settings → Side
- *    button; the eraser by default), click again to switch back;
- *  - hold it in the air and then touch: that stroke uses the button's tool (when
- *    the system lets the stroke through).
+ * screen, so a stroke can't say "the button is held". While the pen hovers,
+ * though, the button shows (as the left button, with no contact). So, like a
+ * pen's side button on Windows: while the button is held, the button's tool
+ * (Settings → Side button; the eraser by default) is the active tool, and
+ * letting go switches back to the tool you had.
  */
 let airHeld = false
-let airSince = 0
-let airUsed = false
-/** The tool to go back to after an air click (undefined: not switched). */
+/** The tool to go back to when the button is let go (undefined: not switched). */
 let beforeAir: string | null | undefined
 const penContact = new Set<number>()
 let airWired = false
+
+function airPress() {
+  const s = getSettings()
+  const kind = s.penButton1 === 'none' ? null : s.penButton1
+  const tool = kind ? s.tools.find((t) => t.kind === kind) : null
+  if (!tool || s.activeToolId === tool.id) return
+  beforeAir = s.activeToolId
+  updateSettings({ activeToolId: tool.id })
+}
+
+function airRelease() {
+  if (beforeAir === undefined) return
+  const back = beforeAir
+  beforeAir = undefined
+  updateSettings({ activeToolId: back })
+}
 
 function wireAirButton() {
   if (airWired) return
@@ -127,11 +139,10 @@ function wireAirButton() {
       const held = (e.buttons & 1) !== 0 && e.pressure === 0
       if (held && !airHeld) {
         airHeld = true
-        airSince = performance.now()
-        airUsed = false
+        airPress()
       } else if (!held && airHeld) {
         airHeld = false
-        if (!airUsed && performance.now() - airSince < 700) toggleAirTool()
+        airRelease()
       }
     },
     true,
@@ -139,29 +150,13 @@ function wireAirButton() {
   window.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.pointerType !== 'pen') return
-      penContact.add(e.pointerId)
-      if (airHeld) airUsed = true
+      if (e.pointerType === 'pen') penContact.add(e.pointerId)
     },
     true,
   )
   const lift = (e: PointerEvent) => penContact.delete(e.pointerId)
   window.addEventListener('pointerup', lift, true)
   window.addEventListener('pointercancel', lift, true)
-}
-
-function toggleAirTool() {
-  const s = getSettings()
-  const kind = s.penButton1 === 'none' ? null : s.penButton1
-  const tool = kind ? s.tools.find((t) => t.kind === kind) : null
-  if (!tool) return
-  if (s.activeToolId === tool.id && beforeAir !== undefined) {
-    updateSettings({ activeToolId: beforeAir })
-    beforeAir = undefined
-  } else {
-    beforeAir = s.activeToolId
-    updateSettings({ activeToolId: tool.id })
-  }
 }
 
 function hardwareTool(e: PointerEvent): ToolPreset | 'passthrough' | null {
