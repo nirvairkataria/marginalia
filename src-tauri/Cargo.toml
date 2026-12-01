@@ -27,6 +27,20 @@ tauri-plugin-fs = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-persisted-scope = "2"
 
+# Handwriting to maths: ONNX Runtime, native (much faster than the in-browser engine).
+# Release builds download the official ONNX Runtime binaries at build time;
+# `--no-default-features --features hwmath-dynamic` loads an existing library
+# instead (set ORT_DYLIB_PATH), e.g. for testing where the download isn't reachable.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies.ort]
+version = "=2.0.0-rc.13"
+default-features = false
+features = ["std", "ndarray", "api-22"]
+
+[features]
+default = ["hwmath-download"]
+hwmath-download = ["ort/download-binaries", "ort/tls-native"]
+hwmath-dynamic = ["ort/load-dynamic"]
+
 # Desktop only: install new versions published by CI (signed), then restart.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"

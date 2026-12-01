@@ -4058,11 +4058,59 @@ button.live-presence:hover {
   gap: 6px;
 }
 .ink-pad-result {
-  flex: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+.ink-pad-result:empty {
+  display: none;
+}
+.ink-pad-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.ink-pad-choice:hover {
+  border-color: var(--accent);
+}
+.ink-pad-choice.first {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ink-pad-choice-n {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 11px var(--font-ui);
+}
+.ink-pad-choice-tex {
   min-width: 0;
   overflow-x: auto;
-  padding: 0 6px;
-  font-size: 15px;
+}
+.ink-pad-more {
+  align-self: center;
+  font: 12px var(--font-ui);
+  color: var(--ink-faint);
+}
+.ink-pad-bar .ink-pad-btn:first-of-type + .ink-pad-btn {
+  margin-right: auto;
 }
 .ink-pad-btn {
   padding: 4px 10px;

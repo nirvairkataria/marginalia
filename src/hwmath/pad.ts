@@ -1,13 +1,18 @@
 import { penSignal } from '../ink/input'
 import { getSettings, type PenButtonAction } from '../lib/settings'
-import { checkModel, downloadModel, engine, getModelState, onEngineChange, recognize, warmUp, type ModelState } from './recognizer'
+import { checkModel, downloadModel, engine, getModelState, OFFERS_ALTERNATIVES, onEngineChange, recognize, warmUp, type ModelState } from './recognizer'
 import { MODEL_BYTES } from './model'
 import type { Stroke } from './render'
 
 /**
  * Handwriting pad inside the equation editor: write maths with the pen (or a
- * mouse / finger) and it's turned into LaTeX a moment after each stroke.
+ * mouse; fingers are ignored so a resting hand doesn't draw) and it's turned
+ * into LaTeX as you write.
  *
+ * - After each stroke: a quick guess (the single most likely reading).
+ * - When writing pauses (desktop app): the final reading, with up to two
+ *   alternatives, ranked. The first is what Insert / the live equation uses;
+ *   clicking another uses that one instead.
  * - With an empty equation, the result fills the equation as you write.
  * - With an existing equation, the result is offered: Insert (at the cursor) or Replace.
  * Strokes stay in the pad until it's cleared or closed; they're never saved in the note.
@@ -24,7 +29,10 @@ export interface InkPadOptions {
   onClose: () => void
 }
 
-const RECOGNIZE_AFTER_MS = 450
+/** Quick guess this long after a stroke ends (the browser engine is slower: wait for a pause). */
+const QUICK_AFTER_MS = OFFERS_ALTERNATIVES ? 60 : 450
+/** Final reading with alternatives when the pen has been up this long. */
+const FINAL_AFTER_MS = 700
 
 export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () => void; destroy: () => void } {
   const live = !!opts.onLive
@@ -65,26 +73,27 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
   })
   const clearBtn = btn('Clear', 'Remove all strokes', () => {
     strokes = []
-    latest = ''
     shrink()
     redraw()
-    showResult()
-    if (live) opts.onLive!('')
+    schedule()
   })
-  const insertBtn = btn('Insert', 'Insert at the cursor in the equation', () => latest && opts.onInsert?.(latest), 'primary')
-  const replaceBtn = btn('Replace', 'Replace the whole equation', () => latest && opts.onReplace?.(latest))
+  const insertBtn = btn('Insert', 'Insert the first reading at the cursor in the equation', () => readings[0] && opts.onInsert?.(readings[0]), 'primary')
+  const replaceBtn = btn('Replace', 'Replace the whole equation with the first reading', () => readings[0] && opts.onReplace?.(readings[0]))
   const closeBtn = btn('Done', 'Close the writing pad', () => opts.onClose())
   if (live) {
     insertBtn.hidden = true
     replaceBtn.hidden = true
   }
-  bar.append(undoBtn, clearBtn, result, insertBtn, replaceBtn, closeBtn)
-  el.append(area, status, bar)
+  bar.append(undoBtn, clearBtn, insertBtn, replaceBtn, closeBtn)
+  el.append(area, status, result, bar)
 
   // --- drawing ---------------------------------------------------------------
   let strokes: Stroke[] = []
   let current: Stroke | null = null
-  let latest = ''
+  /** Readings of the current strokes, best first */
+  let readings: string[] = []
+  /** Live mode: which reading is in the equation */
+  let chosen = 0
   const ctx = canvas.getContext('2d')!
   const resize = () => {
     const r = area.getBoundingClientRect()
@@ -162,9 +171,15 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
   }
 
   let pointer: number | null = null
+  let destroyed = false
   let erasing = false
   let erased = false
   canvas.addEventListener('pointerdown', (e) => {
+    // Fingers don't write here: a hand resting on the screen would scribble over the pen's writing.
+    if (e.pointerType === 'touch') {
+      e.preventDefault()
+      return
+    }
     if (pointer !== null || (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 5)) return
     e.preventDefault()
     e.stopPropagation()
@@ -174,7 +189,8 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
     } catch {
       /* e.g. a pointer the browser no longer tracks */
     }
-    window.clearTimeout(timer)
+    window.clearTimeout(quickTimer)
+    window.clearTimeout(finalTimer)
     erasing = buttonAction(e) === 'eraser'
     erased = false
     if (erasing) {
@@ -215,42 +231,107 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
   // --- recognition -------------------------------------------------------------
-  let timer = 0
-  let seq = 0
+  // One reading at a time: a guess whose strokes have changed since is dropped, and the
+  // newest strokes are read next. `version` counts changes to the strokes.
+  let version = 0
+  let shown = -1 // version the readings are for
+  let shownFinal = false
+  let wantFinal = false
+  let busy = false
+  let quickTimer = 0
+  let finalTimer = 0
   const schedule = () => {
-    window.clearTimeout(timer)
+    version++
+    window.clearTimeout(quickTimer)
+    window.clearTimeout(finalTimer)
+    wantFinal = false
     if (!strokes.length) {
-      latest = ''
-      showResult()
-      if (live) opts.onLive!('')
+      shown = version
+      setReadings([], true)
+      status.textContent = ''
       return
     }
-    timer = window.setTimeout(() => void run(), RECOGNIZE_AFTER_MS)
+    quickTimer = window.setTimeout(pump, QUICK_AFTER_MS)
+    if (OFFERS_ALTERNATIVES) finalTimer = window.setTimeout(() => ((wantFinal = true), pump()), FINAL_AFTER_MS)
   }
-  const run = async () => {
-    if (getModelState().status !== 'ready') return
-    const mine = ++seq
-    status.textContent = engine.stage || 'Reading…'
+  const pump = () => {
+    if (busy || getModelState().status !== 'ready' || !strokes.length || pointer !== null) return
+    if (wantFinal && !(shown === version && shownFinal)) void run('best')
+    else if (shown !== version) void run('quick')
+  }
+  const run = async (mode: 'quick' | 'best') => {
+    busy = true
+    const v = version
     const offStage = onEngineChange(() => {
-      if (mine === seq) status.textContent = engine.stage || 'Reading…'
+      if (busy && engine.stage) status.textContent = engine.stage
     })
+    if (!OFFERS_ALTERNATIVES || shown === -1 || engine.stage) status.textContent = engine.stage || 'Reading…'
     try {
-      const latex = await recognize(strokes.map((s) => s.slice()))
-      if (mine !== seq) return
-      latest = latex
-      status.textContent = ''
-      showResult()
-      if (live) opts.onLive!(latex)
+      const r = await recognize(strokes.map((s) => s.slice()), mode)
+      if (v === version && !destroyed) {
+        shown = v
+        shownFinal = r.final
+        if (mode === 'best') wantFinal = false
+        status.textContent = ''
+        setReadings(r.latex, r.final)
+      }
     } catch (err) {
-      if (mine === seq) status.textContent = `Couldn’t read the writing: ${err instanceof Error ? err.message : err}. Try another stroke, or tell the developer this message.`
+      if (v === version && !destroyed) {
+        wantFinal = false
+        shown = v
+        status.textContent = `Couldn’t read the writing: ${err instanceof Error ? err.message : err}. Try another stroke, or tell the developer this message.`
+      }
     } finally {
       offStage()
+      busy = false
+      if (!destroyed) pump()
     }
   }
-  const showResult = () => {
+  const setReadings = (list: string[], final: boolean) => {
+    const prev = readings[chosen] ?? ''
+    readings = list
+    chosen = 0
+    if (live && (readings[0] ?? '') !== prev) opts.onLive!(readings[0] ?? '')
+    showResult(final)
+  }
+  /** Pick a reading: offer mode inserts it; live mode puts it in the equation. */
+  const pick = (i: number) => {
+    const latex = readings[i]
+    if (!latex) return
+    if (live) {
+      chosen = i
+      opts.onLive!(latex)
+      showResult(true)
+    } else opts.onInsert?.(latex)
+  }
+  const showResult = (final = shownFinal) => {
     result.replaceChildren()
-    if (!live && latest) opts.preview(result, latest)
-    insertBtn.disabled = replaceBtn.disabled = !latest
+    insertBtn.disabled = replaceBtn.disabled = !readings.length
+    // Live mode with one reading: the equation itself shows it.
+    if (live && readings.length < 2) return
+    readings.forEach((latex, i) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'ink-pad-choice'
+      b.classList.toggle('first', i === (live ? chosen : 0))
+      b.title = live ? (i === chosen ? 'In the equation' : 'Use this reading instead') : i === 0 ? 'Insert this (same as Insert)' : 'Insert this reading instead'
+      const n = document.createElement('span')
+      n.className = 'ink-pad-choice-n'
+      n.textContent = String(i + 1)
+      const body = document.createElement('span')
+      body.className = 'ink-pad-choice-tex'
+      opts.preview(body, latex)
+      b.append(n, body)
+      b.addEventListener('mousedown', (e) => e.preventDefault())
+      b.addEventListener('click', () => pick(i))
+      result.append(b)
+    })
+    if (OFFERS_ALTERNATIVES && !final && readings.length) {
+      const more = document.createElement('span')
+      more.className = 'ink-pad-more'
+      more.textContent = 'Guessing…'
+      result.append(more)
+    }
   }
 
   // --- model state -------------------------------------------------------------
@@ -300,15 +381,20 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
     el,
     clear: () => {
       strokes = []
-      latest = ''
       shrink()
       redraw()
-      showResult()
+      version++
+      shown = version
+      readings = []
+      chosen = 0
+      showResult(true)
     },
     destroy: () => {
+      destroyed = true
       window.clearInterval(poll)
-      window.clearTimeout(timer)
-      seq++
+      window.clearTimeout(quickTimer)
+      window.clearTimeout(finalTimer)
+      version++
       ro.disconnect()
       el.remove()
     },

@@ -2,7 +2,7 @@
 import * as ort from 'onnxruntime-web/wasm'
 import { CACHE_NAME, fileUrl, MODEL_FILES } from './model'
 import { strokesToTensorData, SIZE, type Stroke } from './render'
-import { LatexTokenizer, type TokenizerData } from './tokenizer'
+import { cleanLatex, LatexTokenizer, type TokenizerData } from './tokenizer'
 
 /**
  * Runs the recogniser off the main thread: encoder once per drawing, then a
@@ -87,16 +87,6 @@ async function recognize(strokes: Stroke[]): Promise<string> {
     last = best
   }
   return cleanLatex(tokenizer.decode(out))
-}
-
-/** The model wraps display maths in \[ \]; the editor wants just the formula. */
-export function cleanLatex(s: string): string {
-  return s
-    .trim()
-    .replace(/^\\\[\s*/, '')
-    .replace(/\s*\\\]$/, '')
-    .replace(/^\$+|\$+$/g, '')
-    .trim()
 }
 
 self.onmessage = async (e: MessageEvent<Req>) => {

@@ -1,6 +1,6 @@
 import { MODEL_BYTES } from './model'
 import { useEffect, useState } from 'react'
-import { downloadModel, engine, onEngineChange, removeModel, useModelState } from './recognizer'
+import { downloadModel, engine, OFFERS_ALTERNATIVES, onEngineChange, removeModel, useModelState } from './recognizer'
 
 /** Settings → Equations: the on-device handwriting model (download / remove). */
 export function HandwritingSetting() {
@@ -41,11 +41,12 @@ export function HandwritingSetting() {
         </div>
       </div>
       <p className="setting-hint">
-        In an equation, press <strong>✎ Write</strong> and write the maths with your pen (or mouse / finger); it&rsquo;s turned into LaTeX as you write. Recognition
-        runs on this device (no internet needed once downloaded) using the TexTeller model.{' '}
+        In an equation, press <strong>✎ Write</strong> and write the maths with your pen (or mouse); it&rsquo;s turned into LaTeX as you write
+        {OFFERS_ALTERNATIVES ? ', and when you pause you get up to three readings to choose from' : ''}. Recognition runs on this device (no internet needed once
+        downloaded) using the TexTeller model{OFFERS_ALTERNATIVES ? ', in the app’s own fast engine' : ''}.{' '}
         {s.status === 'ready' ? 'Downloaded.' : s.status === 'error' ? `Last download failed: ${s.error}` : 'Needs a one-time download.'}
         {engine.threads > 0 && ` Engine: ${engine.threads === 1 ? '1 thread' : `${engine.threads} threads`}${engine.lastMs ? `, last reading took ${(engine.lastMs / 1000).toFixed(1)} s` : ''}.`}
-        {single && (
+        {single && !OFFERS_ALTERNATIVES && (
           <>
             {' '}
             Using one thread on this device (the faster multi-threaded start didn&rsquo;t work here).{' '}

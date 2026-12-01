@@ -131,7 +131,7 @@ class MathView implements NodeView {
     write.type = 'button'
     write.className = 'math-toggle math-write'
     write.textContent = '✎ Write'
-    write.title = 'Write the maths by hand (pen, mouse or finger)'
+    write.title = 'Write the maths by hand (pen or mouse)'
     let pad: ReturnType<typeof createInkPad> | null = null
     const setValue = (v: string) => {
       raw.value = v
