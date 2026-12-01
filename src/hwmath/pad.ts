@@ -1,7 +1,6 @@
 import { penSignal } from '../ink/input'
 import { getSettings, type PenButtonAction } from '../lib/settings'
-import { checkModel, downloadModel, engine, getModelState, OFFERS_ALTERNATIVES, onEngineChange, recognize, warmUp, type ModelState } from './recognizer'
-import { MODEL_BYTES } from './model'
+import { checkModel, downloadModel, engine, getModelState, offersAlternatives, onEngineChange, recognize, warmUp, type ModelState } from './recognizer'
 import type { Stroke } from './render'
 
 /**
@@ -29,8 +28,8 @@ export interface InkPadOptions {
   onClose: () => void
 }
 
-/** Quick guess this long after a stroke ends (the browser engine is slower: wait for a pause). */
-const QUICK_AFTER_MS = OFFERS_ALTERNATIVES ? 60 : 450
+/** Quick guess this long after a stroke ends (the CPU browser engine is slower: wait for a pause). */
+const quickAfterMs = () => (offersAlternatives() ? 80 : 450)
 /** Final reading with alternatives when the pen has been up this long. */
 const FINAL_AFTER_MS = 700
 
@@ -251,8 +250,8 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
       status.textContent = ''
       return
     }
-    quickTimer = window.setTimeout(pump, QUICK_AFTER_MS)
-    if (OFFERS_ALTERNATIVES) finalTimer = window.setTimeout(() => ((wantFinal = true), pump()), FINAL_AFTER_MS)
+    quickTimer = window.setTimeout(pump, quickAfterMs())
+    if (offersAlternatives()) finalTimer = window.setTimeout(() => ((wantFinal = true), pump()), FINAL_AFTER_MS)
   }
   const pump = () => {
     if (busy || getModelState().status !== 'ready' || !strokes.length || pointer !== null) return
@@ -265,7 +264,7 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
     const offStage = onEngineChange(() => {
       if (busy && engine.stage) status.textContent = engine.stage
     })
-    if (!OFFERS_ALTERNATIVES || shown === -1 || engine.stage) status.textContent = engine.stage || 'Reading…'
+    if (!offersAlternatives() || shown === -1 || engine.stage) status.textContent = engine.stage || 'Reading…'
     try {
       const r = await recognize(strokes.map((s) => s.slice()), mode)
       if (v === version && !destroyed) {
@@ -326,7 +325,7 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
       b.addEventListener('click', () => pick(i))
       result.append(b)
     })
-    if (OFFERS_ALTERNATIVES && !final && readings.length) {
+    if (offersAlternatives() && !final && readings.length) {
       const more = document.createElement('span')
       more.className = 'ink-pad-more'
       more.textContent = 'Guessing…'
@@ -339,6 +338,11 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
   const renderModel = (s: ModelState) => {
     if (s.status === 'ready') {
       status.replaceChildren()
+      if (s.upgrade) {
+        const msg = document.createElement('span')
+        msg.textContent = 'A faster version for this device’s graphics chip is available, with alternative readings. '
+        status.append(msg, btn(`Download (${mb(s.upgrade)})`, 'Download the faster handwriting model', () => void downloadModel().catch(() => {})))
+      }
       area.classList.remove('disabled')
       warmUp()
       if (strokes.length) schedule()
@@ -351,8 +355,8 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
       msg.textContent =
         s.status === 'error'
           ? `Download failed: ${s.error} `
-          : `Handwriting recognition runs on this device. It needs a one-time download of ${mb(MODEL_BYTES)}, then works offline. `
-      const dl = btn(s.status === 'error' ? 'Try again' : `Download (${mb(MODEL_BYTES)})`, 'Download the handwriting recognition model', () => {
+          : `Handwriting recognition runs on this device. It needs a one-time download of ${mb(s.bytes)}, then works offline. `
+      const dl = btn(s.status === 'error' ? 'Try again' : `Download (${mb(s.status === 'missing' ? s.bytes : 0)})`, 'Download the handwriting recognition model', () => {
         void downloadModel().catch(() => {})
       }, 'primary')
       status.append(msg, dl)

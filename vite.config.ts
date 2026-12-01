@@ -64,7 +64,7 @@ function precacheList(): Plugin {
             // Another app built into a subfolder (the editor in app/) has its own worker.
             if (fs.existsSync(path.join(dir, e.name, 'sw.js'))) continue
             walk(path.join(dir, e.name), p)
-          } else if (!/^(sw\.js|.*\.map)$/.test(e.name) && !p.endsWith('.map')) files.push(p)
+          } else if (!/^(sw\.js|.*\.map)$/.test(e.name) && !p.endsWith('.map') && !p.startsWith('ort/')) files.push(p)
         }
       }
       walk(root, '')
@@ -73,6 +73,7 @@ function precacheList(): Plugin {
         .readFileSync(sw, 'utf8')
         .replace("const BUILD = 'dev'", `const BUILD = '${build}'`)
         .replace('const PRECACHE = []', `const PRECACHE = ${JSON.stringify(files.map((f) => `./${f}`))}`)
+        .replace("const ORT_VERSION = 'dev'", `const ORT_VERSION = '${ORT_VERSION}'`)
       fs.writeFileSync(sw, src)
     },
   }
@@ -85,7 +86,11 @@ function precacheList(): Plugin {
 const ORT_FILES: Record<string, string> = {
   'ort-wasm-simd-threaded.wasm': 'application/wasm',
   'ort-wasm-simd-threaded.mjs': 'text/javascript',
+  // With WebGPU (the graphics-chip engine on tablets)
+  'ort-wasm-simd-threaded.asyncify.wasm': 'application/wasm',
+  'ort-wasm-simd-threaded.asyncify.mjs': 'text/javascript',
 }
+const ORT_VERSION = (JSON.parse(fs.readFileSync(path.resolve(__dirname, 'node_modules/onnxruntime-web/package.json'), 'utf8')) as { version: string }).version
 
 function ortAssets(): Plugin {
   const dir = path.resolve(__dirname, 'node_modules/onnxruntime-web/dist')
