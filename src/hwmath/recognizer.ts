@@ -1,6 +1,6 @@
 import katex from 'katex'
 import { useSyncExternalStore } from 'react'
-import { CACHE_NAME, fileUrl, MODEL_BYTES, MODEL_FILES, modelBase } from './model'
+import { CACHE_NAME, fileUrl, MODEL_FILES, modelBase, modelBytes, modelFiles, VARIANTS, type Variant } from './model'
 import { NATIVE, nativeHasFiles, nativeRecognize, nativeRemove, nativeSave } from './native'
 import { strokesToTensorData, type Stroke } from './render'
 import { cleanLatex, LatexTokenizer, sameReading, type TokenizerData } from './tokenizer'
@@ -9,9 +9,11 @@ import { cleanLatex, LatexTokenizer, sameReading, type TokenizerData } from './t
  * Main-thread side of handwriting recognition: model download (with progress),
  * the engine, and recognise(strokes) -> LaTeX readings.
  *
- * Two engines: in the desktop app the network runs natively (fast, and can
- * offer alternative readings); in browsers it runs in a worker with
- * onnxruntime-web (WebAssembly), one reading at a time.
+ * Three engines:
+ *  - desktop app: natively (fast; offers alternative readings);
+ *  - browsers with WebGPU (recent tablets): on the graphics chip, with a
+ *    smaller 4-bit model (fast; offers alternative readings);
+ *  - other browsers: WebAssembly on the CPU, one reading at a time.
  */
 
 /** Files kept in Cache Storage: all of them in a browser, only the tokenizer in the desktop app. */
@@ -20,9 +22,11 @@ const inCache = (path: string) => !NATIVE || !isNet(path)
 
 export type ModelState =
   | { status: 'unknown' }
-  | { status: 'missing' }
+  /** bytes: size of the download this device needs */
+  | { status: 'missing'; bytes: number }
   | { status: 'downloading'; loaded: number; total: number }
-  | { status: 'ready' }
+  /** upgrade: a faster version for this device's graphics chip can be downloaded (bytes) */
+  | { status: 'ready'; upgrade?: number }
   | { status: 'error'; error: string }
 
 let state: ModelState = { status: 'unknown' }
@@ -45,27 +49,102 @@ export function useModelState(): ModelState {
 
 const wasmBase = () => new URL(`${import.meta.env.BASE_URL}ort/`, location.href).href
 
+// --- which engine / files this device uses ----------------------------------
+
+/** Settings / fallback: don't use the graphics chip on this device. */
+const GPU_KEY = 'marginalia:hwmath:gpu'
+const gpuOff = () => {
+  try {
+    return localStorage.getItem(GPU_KEY) === 'off'
+  } catch {
+    return false
+  }
+}
+export function setGpuAllowed(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(GPU_KEY)
+    else localStorage.setItem(GPU_KEY, 'off')
+  } catch {
+    /* in-memory only */
+  }
+  gpuProbe = null
+  killGpuWorker('Engine changed')
+  void checkModel()
+}
+
+interface GpuAdapterLike {
+  features: { has(f: string): boolean }
+}
+let gpuProbe: Promise<Variant | null> | null = null
+/** The model variant for this device's graphics chip, if WebGPU works here. */
+function probeGpu(): Promise<Variant | null> {
+  gpuProbe ??= (async () => {
+    const gpu = (navigator as unknown as { gpu?: { requestAdapter(o?: object): Promise<GpuAdapterLike | null> } }).gpu
+    if (NATIVE || !gpu || gpuOff()) return null
+    try {
+      const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' })
+      if (!adapter) return null
+      return adapter.features.has('shader-f16') ? 'q4f16' : 'q4'
+    } catch {
+      return null
+    }
+  })()
+  return gpuProbe
+}
+
+/** Browser: the variant whose files are downloaded and in use (null: none yet). */
+let webVariant: Variant | null = null
+
+async function cachedVariant(v: Variant): Promise<boolean> {
+  const cache = await caches.open(CACHE_NAME)
+  const base = modelBase()
+  return (await Promise.all(modelFiles(v).map((f) => cache.match(fileUrl(base, f.path))))).every(Boolean)
+}
+
+/** The variant to download on this device. */
+async function wantedVariant(): Promise<Variant> {
+  return NATIVE ? 'int8' : ((await probeGpu()) ?? 'int8')
+}
+
 export async function checkModel(): Promise<boolean> {
   try {
-    const cache = await caches.open(CACHE_NAME)
-    const base = modelBase()
-    const cached = await Promise.all(MODEL_FILES.filter((f) => inCache(f.path)).map((f) => cache.match(fileUrl(base, f.path))))
-    let ok = cached.every(Boolean)
-    if (NATIVE && ok && !(await nativeHasFiles())) {
-      ok = false
-      // Downloaded before the desktop app had its own engine: move the files over (no download).
-      const old = await Promise.all(MODEL_FILES.filter((f) => isNet(f.path)).map((f) => cache.match(fileUrl(base, f.path))))
-      if (old.every(Boolean) && state.status !== 'downloading') {
-        void downloadModel().catch(() => {})
-        return false
+    if (NATIVE) return await checkNative()
+    const want = await wantedVariant()
+    // Prefer what this device should use, else anything already downloaded.
+    webVariant = null
+    for (const v of [want, ...VARIANTS.filter((x) => x !== want)]) {
+      if (await cachedVariant(v)) {
+        webVariant = v
+        break
       }
     }
-    if (state.status === 'unknown' || state.status === 'missing' || state.status === 'ready') set(ok ? { status: 'ready' } : { status: 'missing' })
-    return ok
+    const upgrade = webVariant === 'int8' && want !== 'int8' ? modelBytes(want) : undefined
+    if (state.status === 'unknown' || state.status === 'missing' || state.status === 'ready') {
+      set(webVariant ? { status: 'ready', upgrade } : { status: 'missing', bytes: modelBytes(want) })
+    }
+    return !!webVariant
   } catch {
     set({ status: 'error', error: 'This device can’t store the handwriting model (browser storage unavailable).' })
     return false
   }
+}
+
+async function checkNative(): Promise<boolean> {
+  const cache = await caches.open(CACHE_NAME)
+  const base = modelBase()
+  const cached = await Promise.all(MODEL_FILES.filter((f) => inCache(f.path)).map((f) => cache.match(fileUrl(base, f.path))))
+  let ok = cached.every(Boolean)
+  if (ok && !(await nativeHasFiles())) {
+    ok = false
+    // Downloaded before the desktop app had its own engine: move the files over (no download).
+    const old = await Promise.all(MODEL_FILES.filter((f) => isNet(f.path)).map((f) => cache.match(fileUrl(base, f.path))))
+    if (old.every(Boolean) && state.status !== 'downloading') {
+      void downloadModel().catch(() => {})
+      return false
+    }
+  }
+  if (state.status === 'unknown' || state.status === 'missing' || state.status === 'ready') set(ok ? { status: 'ready' } : { status: 'missing', bytes: modelBytes('int8') })
+  return ok
 }
 
 let downloading: Promise<void> | null = null
@@ -75,14 +154,16 @@ export function downloadModel(): Promise<void> {
     const base = modelBase()
     const cache = await caches.open(CACHE_NAME)
     let done = 0
-    set({ status: 'downloading', loaded: 0, total: MODEL_BYTES })
+    const variant = await wantedVariant()
+    const total = modelBytes(variant)
+    set({ status: 'downloading', loaded: 0, total })
     try {
       const nativeHas = NATIVE && (await nativeHasFiles())
-      for (const f of MODEL_FILES) {
+      for (const f of modelFiles(variant)) {
         const url = fileUrl(base, f.path)
         const progress = (n: number) => {
           done += n
-          set({ status: 'downloading', loaded: done, total: MODEL_BYTES })
+          set({ status: 'downloading', loaded: done, total })
         }
         if (!inCache(f.path)) {
           // Desktop: straight into the app's data folder (from an older cached copy if there is one).
@@ -110,6 +191,20 @@ export function downloadModel(): Promise<void> {
         }
         await cache.put(url, new Response(new Blob(chunks as BlobPart[]), { headers: { 'Content-Type': 'application/octet-stream' } }))
       }
+      if (!NATIVE) {
+        // The other variants' networks aren't needed any more (e.g. after upgrading to the graphics-chip one).
+        const keep = new Set(modelFiles(variant).map((f) => f.path))
+        for (const v of VARIANTS) for (const f of modelFiles(v)) if (!keep.has(f.path)) await cache.delete(fileUrl(base, f.path))
+        // The engine itself, so it also works offline (the app's offline cache keeps it).
+        const runtime = variant === 'int8' ? ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'] : ['ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.asyncify.wasm']
+        await Promise.all(runtime.map((f) => fetch(wasmBase() + f).catch(() => null)))
+        const switching = webVariant !== variant
+        webVariant = variant
+        if (switching) {
+          killWorker('Engine changed')
+          killGpuWorker('Engine changed')
+        }
+      }
       set({ status: 'ready' })
     } catch (e) {
       set({ status: 'error', error: e instanceof Error ? e.message : String(e) })
@@ -123,10 +218,12 @@ export function downloadModel(): Promise<void> {
 
 export async function removeModel() {
   killWorker('Model removed')
+  killGpuWorker('Model removed')
   tokenizer = null
+  webVariant = null
   if (NATIVE) await nativeRemove()
   await caches.delete(CACHE_NAME)
-  set({ status: 'missing' })
+  set({ status: 'missing', bytes: modelBytes(await wantedVariant()) })
 }
 
 let worker: Worker | null = null
@@ -135,7 +232,14 @@ let nextId = 1
 const pending = new Map<number, { resolve: (s: string) => void; reject: (e: Error) => void }>()
 
 /** What the engine is doing (shown in the pad), and how it runs (shown in Settings). */
-export const engine = { stage: '', threads: 0, lastMs: 0, fallback: false }
+export const engine: { stage: string; threads: number; lastMs: number; fallback: boolean; device: '' | 'native' | 'gpu' | 'cpu'; gpuError: string } = {
+  stage: '',
+  threads: 0,
+  lastMs: 0,
+  fallback: false,
+  device: '',
+  gpuError: '',
+}
 const engineListeners = new Set<() => void>()
 const engineChanged = () => engineListeners.forEach((l) => l())
 export function onEngineChange(fn: () => void) {
@@ -189,6 +293,7 @@ function ensureWorker(): Promise<void> {
         engineChanged()
       } else if (m.type === 'threads') {
         engine.threads = m.n
+        engine.device = 'cpu'
         engineChanged()
       } else if (m.type === 'result') {
         const p = pending.get(m.id)
@@ -250,8 +355,11 @@ export interface Readings {
   final: boolean
 }
 
-/** Whether this engine can offer alternative readings (the desktop app's). */
-export const OFFERS_ALTERNATIVES = NATIVE
+/** Whether the engine in use offers alternative readings (desktop app, graphics chip). */
+export function offersAlternatives(): boolean {
+  if (NATIVE) return true
+  return !!webVariant && webVariant !== 'int8' && !gpuOff() && engine.device !== 'cpu'
+}
 
 /**
  * Recognise handwritten maths. Strokes are in any coordinate system (only their
@@ -263,8 +371,119 @@ export const OFFERS_ALTERNATIVES = NATIVE
 export async function recognize(strokes: Stroke[], mode: 'quick' | 'best' = 'quick'): Promise<Readings> {
   if (!strokes.some((s) => s.length)) return { latex: [], final: true }
   if (NATIVE) return recognizeNative(strokes, mode)
+  if (webVariant && webVariant !== 'int8') return recognizeGpu(strokes, mode)
   const latex = await recognizeWasm(strokes)
   return { latex: latex ? [latex] : [], final: true }
+}
+
+/** Up to three different readings that are valid LaTeX (the first is always kept). */
+function pick(list: string[]): string[] {
+  const out: string[] = []
+  for (const latex of list) {
+    if (latex && !out.some((x) => sameReading(x, latex)) && (!out.length || renders(latex))) out.push(latex)
+    if (out.length === 3) break
+  }
+  return out
+}
+
+// --- browsers with WebGPU: the graphics-chip engine --------------------------
+
+let gpuWorker: Worker | null = null
+let gpuLoaded: Promise<void> | null = null
+const gpuPending = new Map<number, { resolve: (r: { readings: string[]; final: boolean }) => void; reject: (e: Error) => void }>()
+// Development: tests on a software GPU (very slow) can allow more time.
+const devTimeout = (ms: number) => {
+  if (!import.meta.env.DEV) return ms
+  try {
+    return Number(localStorage.getItem('marginalia:hwmath:gpu-timeout')) || ms
+  } catch {
+    return ms
+  }
+}
+const GPU_LOAD_TIMEOUT = devTimeout(120_000)
+const GPU_RECOGNIZE_TIMEOUT = devTimeout(60_000)
+
+function killGpuWorker(reason: string) {
+  gpuWorker?.terminate()
+  gpuWorker = null
+  gpuLoaded = null
+  for (const p of gpuPending.values()) p.reject(new Error(reason))
+  gpuPending.clear()
+}
+
+/** The graphics chip didn't work here: use the CPU from now on (Settings can turn it back on). */
+function gpuFailed(error: string) {
+  engine.gpuError = error
+  engine.fallback = true
+  try {
+    localStorage.setItem(GPU_KEY, 'off')
+  } catch {
+    /* in-memory only */
+  }
+  engineChanged()
+}
+
+function ensureGpuWorker(): Promise<void> {
+  if (gpuLoaded) return gpuLoaded
+  const variant = webVariant!
+  const w = new Worker(new URL('./gpuWorker.ts', import.meta.url), { type: 'module' })
+  gpuWorker = w
+  const start = new Promise<void>((resolve, reject) => {
+    w.onmessage = (e) => {
+      const m = e.data
+      if (m.type === 'loaded') resolve()
+      else if (m.type === 'error') reject(new Error(m.error))
+      else if (m.type === 'stage') {
+        engine.stage = m.text
+        engineChanged()
+      } else if (m.type === 'gpu-failed') gpuFailed(m.error)
+      else if (m.type === 'ep') {
+        engine.device = m.ep === 'webgpu' ? 'gpu' : 'cpu'
+        engine.threads = m.ep === 'webgpu' ? 0 : m.threads
+        engineChanged()
+      } else if (m.type === 'result') {
+        const p = gpuPending.get(m.id)
+        gpuPending.delete(m.id)
+        if (!p) return
+        if (m.error) p.reject(new Error(m.error))
+        else {
+          engine.lastMs = lastMs = m.ms
+          engineChanged()
+          p.resolve({ readings: m.readings, final: m.final })
+        }
+      }
+    }
+    w.onerror = (e) => reject(new Error(e.message || 'The recogniser failed to start'))
+    w.postMessage({ type: 'load', base: modelBase(), wasmBase: wasmBase(), variant, ep: gpuOff() ? 'wasm' : 'webgpu', threads: wantThreads() })
+  })
+  gpuLoaded = withTimeout(start, GPU_LOAD_TIMEOUT, 'Starting the recogniser').then(
+    () => {
+      engine.stage = ''
+      engineChanged()
+    },
+    (e) => {
+      // A start that never finishes on the graphics chip: next time, the CPU.
+      if (!gpuOff()) gpuFailed(e instanceof Error ? e.message : String(e))
+      killGpuWorker(e instanceof Error ? e.message : String(e))
+      throw e
+    },
+  )
+  return gpuLoaded
+}
+
+async function recognizeGpu(strokes: Stroke[], mode: 'quick' | 'best'): Promise<Readings> {
+  await ensureGpuWorker()
+  const id = nextId++
+  const job = new Promise<{ readings: string[]; final: boolean }>((resolve, reject) => {
+    gpuPending.set(id, { resolve, reject })
+    gpuWorker!.postMessage({ type: 'recognize', id, strokes, mode })
+  })
+  const r = await withTimeout(job, GPU_RECOGNIZE_TIMEOUT, 'Reading the handwriting').catch((e) => {
+    if (engine.device === 'gpu') gpuFailed(e instanceof Error ? e.message : String(e))
+    killGpuWorker(e instanceof Error ? e.message : String(e))
+    throw e
+  })
+  return { latex: pick(r.readings), final: r.final }
 }
 
 /**
@@ -326,13 +545,8 @@ async function recognizeNative(strokes: Stroke[], mode: 'quick' | 'best'): Promi
     engine.threads = r.threads
     engine.lastMs = lastMs = r.ms
     engineChanged()
-    const out: string[] = []
-    for (const reading of r.readings) {
-      const latex = cleanLatex(tok.decode(reading.ids))
-      if (latex && !out.some((x) => sameReading(x, latex)) && (!out.length || renders(latex))) out.push(latex)
-      if (out.length === 3) break
-    }
-    return { latex: out, final: mode === 'best' }
+    engine.device = 'native'
+    return { latex: pick(r.readings.map((reading) => cleanLatex(tok.decode(reading.ids)))), final: mode === 'best' }
   } catch (e) {
     engine.stage = ''
     engineChanged()
@@ -343,6 +557,7 @@ async function recognizeNative(strokes: Stroke[], mode: 'quick' | 'best'): Promi
 /** Start loading the model in the background (e.g. when the pad opens). */
 export function warmUp() {
   if (state.status !== 'ready') return
+  if (!NATIVE && webVariant && webVariant !== 'int8') return void ensureGpuWorker().catch(() => {})
   if (!NATIVE) return void ensureWorker().catch(() => {})
   // Load the model now (a blank page reads as nothing), so the first real reading is quick.
   if (!nativeStarted) void recognizeNative([[{ x: 0, y: 0 }, { x: 0.01, y: 0 }]], 'quick').catch(() => {})

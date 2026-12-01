@@ -7,14 +7,19 @@
  *   installed app always gets updates when online and still opens offline.
  * - Python packages (numpy, sympy…) come from a versioned CDN: cached the first
  *   time they're used, then served from the cache.
+ * - The handwriting engine (ort/, up to 45 MB) is only downloaded once handwriting
+ *   is set up, then kept in a cache of its own until the engine's version changes
+ *   (not re-downloaded with every app update).
  * - Each build has its own cache; old ones are deleted once the new one is ready.
  */
 const BUILD = 'dev' // replaced at build time
 const PRECACHE = [] // replaced at build time: every file of this app, relative to the scope
+const ORT_VERSION = 'dev' // replaced at build time
 
 const APP = new URL(self.registration.scope).pathname.endsWith('/app/') ? 'marginalia-app' : 'marginalia-viewer'
 const CACHE = `${APP}-${BUILD}`
 const PACKAGES = 'marginalia-pyodide-packages'
+const ORT_CACHE = `marginalia-ort-${ORT_VERSION}`
 const PACKAGE_HOST = 'https://cdn.jsdelivr.net/pyodide/'
 
 self.addEventListener('install', (e) => {
@@ -33,7 +38,9 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(`${APP}-`) && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(keys.filter((k) => (k.startsWith(`${APP}-`) && k !== CACHE) || (k.startsWith('marginalia-ort-') && k !== ORT_CACHE)).map((k) => caches.delete(k))),
+      )
       .then(() => self.clients.claim()),
   )
 })
@@ -81,7 +88,21 @@ self.addEventListener('fetch', (e) => {
     )
     return
   }
-  if (new URL(req.url).origin !== self.location.origin) return
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin) return
+  // Handwriting engine: versioned, so cache first (kept across app updates).
+  if (url.pathname.includes('/ort/') && ORT_VERSION !== 'dev') {
+    e.respondWith(
+      caches.open(ORT_CACHE).then(async (cache) => {
+        const hit = await cache.match(req, { ignoreSearch: true })
+        if (hit) return isolate(hit)
+        const res = await fetch(req)
+        if (res.ok) cache.put(req, res.clone())
+        return isolate(res)
+      }),
+    )
+    return
+  }
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       try {
