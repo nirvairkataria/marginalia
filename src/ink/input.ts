@@ -1,4 +1,4 @@
-import { isDesktop } from '../lib/library/backends'
+import { isAndroidApp, isDesktop } from '../lib/library/backends'
 import { activeTool, getSettings, updateSettings, type PenButtonAction } from '../lib/settings'
 import { setPasteSurfaceResolver } from './clipboard'
 import { clearAllSelections, deleteSelection, duplicateSelection, selectionSurface, setDropTargetResolver, type InkSurface } from './surface'
@@ -156,6 +156,8 @@ function airRelease() {
 function wireAirButton() {
   if (airWired) return
   airWired = true
+  // The Android app sees the S Pen's button properly (strokes made with it held arrive as the eraser).
+  if (isAndroidApp()) return
   window.addEventListener(
     'pointermove',
     (e) => {
