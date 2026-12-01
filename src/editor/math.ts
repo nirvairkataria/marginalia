@@ -78,6 +78,8 @@ class MathView implements NodeView {
     const latex: string = this.node.attrs.latex
     const panel = document.createElement('div')
     panel.className = 'math-panel'
+    // The page's pen ink never draws on the equation editor (it sits on top of the note).
+    panel.dataset.inkIgnore = ''
 
     const mf = new MathfieldElement()
     mf.value = latex
