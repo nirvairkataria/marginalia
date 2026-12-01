@@ -1,5 +1,6 @@
 import { activeTool, getSettings, updateSettings, type PenButtonAction } from '../lib/settings'
-import { clearAllSelections, deleteSelection, duplicateSelection, selectionSurface, type InkSurface } from './surface'
+import { setPasteSurfaceResolver } from './clipboard'
+import { clearAllSelections, deleteSelection, duplicateSelection, selectionSurface, setDropTargetResolver, type InkSurface } from './surface'
 import type { ToolPreset } from './types'
 import { redo, undo } from './undo'
 
@@ -28,15 +29,23 @@ export function registerCanvasSurface(el: HTMLElement, surface: InkSurface) {
   return () => canvasSurfaces.delete(el)
 }
 
-function canvasSurfaceAt(x: number, y: number): InkSurface | null {
+function canvasAt(x: number, y: number): { el: HTMLElement; surface: InkSurface } | null {
   // Newest first: a fullscreen canvas lies on top of the canvas block it edits.
   for (const [el, surface] of [...canvasSurfaces].reverse()) {
     if (!el.isConnected) continue
     const r = el.getBoundingClientRect()
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return surface
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { el, surface }
   }
   return null
 }
+const canvasSurfaceAt = (x: number, y: number): InkSurface | null => canvasAt(x, y)?.surface ?? null
+
+/** Page surfaces with input attached, newest last (a fullscreen canvas is on top while open). */
+const pageSurfaces: (() => InkSurface | null)[] = []
+
+// Lassoed ink dragged onto a canvas drops into it; pasted ink goes to the canvas (or page) under the pointer.
+setDropTargetResolver(canvasAt)
+setPasteSurfaceResolver((x, y) => canvasSurfaceAt(x, y) ?? pageSurfaces.at(-1)?.() ?? null)
 
 const DEFAULT_ERASER: ToolPreset = {
   id: 'builtin-eraser',
@@ -114,6 +123,7 @@ function toolFor(e: PointerEvent): ToolPreset | null {
 }
 
 export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface | null): () => void {
+  pageSurfaces.push(pageSurface)
   let active: { id: number; surface: InkSurface } | null = null
   let lastPen = 0
   let suppressClick = false
@@ -274,6 +284,8 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   page.addEventListener('mousedown', onMouseDown, true)
   page.addEventListener('contextmenu', onContextMenu, true)
   return () => {
+    const i = pageSurfaces.lastIndexOf(pageSurface)
+    if (i >= 0) pageSurfaces.splice(i, 1)
     page.removeEventListener('contextmenu', onContextMenu, true)
     page.removeEventListener('pointerdown', onDown, true)
     page.removeEventListener('pointermove', onMove, true)
