@@ -67,6 +67,18 @@ Marginalia combines a structured, StemPad-style note editor (inline LaTeX, displ
 - **Folders and search.** Organise notes into folders (e.g. one per course), drag notes between them, and search titles and full text (Ctrl+K).
 - Light and dark themes (system, or forced in Settings). Ink adapts so black ink stays readable on dark paper.
 
+## Handwriting to maths
+
+In an equation, press **✎ Write** and write the maths with your pen, a mouse or a finger. It's turned into LaTeX a moment after each stroke:
+- **Empty equation:** fills in as you write.
+- **Existing equation:** the result is offered, and you choose *Insert* (at the cursor) or *Replace*.
+
+**How it works:** recognition runs **on your device** with the open [TexTeller 3](https://github.com/OleehyO/TexTeller) model (Apache-2.0; int8 ONNX export by onnx-community). It needs a one-time download of about 320 MB, from the pad or Settings → Equations, and then works offline.
+
+**Accuracy (measured):** exactly right on 85% of real handwritten expressions (CROHME 2013 pen strokes, through the app's renderer), 84% of Google MathWriting and 94% of CROHME 2019. Most misses are a single symbol.
+
+**Speed:** about 2 s per expression with 4 CPU threads, and the pad keeps up while you write.
+
 ## Sharing notes with classmates (shared folder)
 
 Collaborate on notes with no server, through a shared OneDrive folder. Edits are merged, never overwritten, though they aren't live: they arrive as fast as OneDrive syncs, usually within seconds to a minute.

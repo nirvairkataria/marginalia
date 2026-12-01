@@ -78,13 +78,48 @@ function precacheList(): Plugin {
   }
 }
 
+/**
+ * ONNX Runtime's WebAssembly engine for handwriting-to-maths (served at /ort/,
+ * shipped with the app so recognition works offline). Not in the read-only viewer.
+ */
+const ORT_FILES: Record<string, string> = {
+  'ort-wasm-simd-threaded.wasm': 'application/wasm',
+  'ort-wasm-simd-threaded.mjs': 'text/javascript',
+}
+
+function ortAssets(): Plugin {
+  const dir = path.resolve(__dirname, 'node_modules/onnxruntime-web/dist')
+  return {
+    name: 'marginalia-ort-assets',
+    configureServer(server) {
+      server.middlewares.use('/ort', (req, res, next) => {
+        const file = (req.url ?? '').split('?')[0].replace(/^\//, '')
+        const type = ORT_FILES[file]
+        if (!type) return next()
+        res.setHeader('Content-Type', type)
+        // Thread workers must be isolated like the page, or they can't share memory.
+        res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless')
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+        fs.createReadStream(path.join(dir, file)).pipe(res)
+      })
+    },
+    generateBundle() {
+      if (process.env.VITE_VIEWER === '1') return
+      for (const file of Object.keys(ORT_FILES)) {
+        this.emitFile({ type: 'asset', fileName: `ort/${file}`, source: fs.readFileSync(path.join(dir, file)) })
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   // GitHub Pages serves the viewer from /<repo>/; the desktop app uses /.
   base: process.env.VITE_BASE ?? '/',
-  plugins: [react(), pyodideAssets(), precacheList()],
+  plugins: [react(), pyodideAssets(), ortAssets(), precacheList()],
   // Tauri expects a fixed port; a desktop app ships one bundle, so large chunks are fine.
-  server: { port: 5173, strictPort: true },
+  // Cross-origin isolation lets handwriting recognition use several CPU threads.
+  server: { port: 5173, strictPort: true, headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' } },
   clearScreen: false,
   build: { chunkSizeWarningLimit: 4000 },
   worker: { format: 'es' },

@@ -3,6 +3,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection, Selection } from '@tiptap/pm/state'
 import type { NodeView } from '@tiptap/pm/view'
 import katex from 'katex'
+import { createInkPad } from '../hwmath/pad'
 import { MathfieldElement } from 'mathlive'
 import { getSettings } from '../lib/settings'
 
@@ -123,7 +124,56 @@ class MathView implements NodeView {
       applyMode(this.mode === 'latex' ? 'visual' : 'latex')
       focusInput()
     })
-    hint.append(hintText, toggle)
+    // Handwriting: write the maths with the pen and have it turned into LaTeX.
+    const write = document.createElement('button')
+    write.type = 'button'
+    write.className = 'math-toggle math-write'
+    write.textContent = '✎ Write'
+    write.title = 'Write the maths by hand (pen, mouse or finger)'
+    let pad: ReturnType<typeof createInkPad> | null = null
+    const setValue = (v: string) => {
+      raw.value = v
+      mf.setValue(v, { silenceNotifications: true })
+      preview(v)
+    }
+    const insertAtCursor = (v: string) => {
+      if (this.mode === 'visual') {
+        mf.focus()
+        mf.insert(v, { insertionMode: 'replaceSelection', format: 'latex' })
+        raw.value = mf.getValue('latex-without-placeholders')
+        preview(mf.value)
+      } else {
+        const a = raw.selectionStart ?? raw.value.length
+        const b = raw.selectionEnd ?? raw.value.length
+        setValue(raw.value.slice(0, a) + v + raw.value.slice(b))
+        raw.focus()
+        raw.setSelectionRange(a + v.length, a + v.length)
+      }
+    }
+    const closePad = () => {
+      pad?.destroy()
+      pad = null
+      write.classList.remove('active')
+      focusInput()
+    }
+    write.addEventListener('mousedown', (e) => e.preventDefault())
+    write.addEventListener('click', () => {
+      if (pad) return closePad()
+      const empty = !current().trim()
+      pad = createInkPad({
+        preview: (el, v) => renderKatex(el, v, false),
+        onClose: closePad,
+        ...(empty
+          ? { onLive: (v: string) => setValue(v) }
+          : {
+              onInsert: (v: string) => (insertAtCursor(v), pad?.clear()),
+              onReplace: (v: string) => (setValue(v), pad?.clear()),
+            }),
+      })
+      panel.insertBefore(pad.el, hint)
+      write.classList.add('active')
+    })
+    hint.append(hintText, write, toggle)
 
     panel.append(mf, raw, hint)
     this.dom.appendChild(panel)
@@ -153,6 +203,7 @@ class MathView implements NodeView {
       }
     }
     panel.addEventListener('keydown', onKey, true)
+    this.closePad = () => pad?.destroy()
     panel.addEventListener('focusout', (e) => {
       const next = e.relatedTarget as globalThis.Node | null
       if (next && panel.contains(next)) return
@@ -175,9 +226,13 @@ class MathView implements NodeView {
   }
 
   /** Close the editor. `latex === null` cancels; empty latex deletes the node. */
+  private closePad: (() => void) | null = null
+
   private close(latex: string | null) {
     if (!this.panel || this.closing) return
     this.closing = true
+    this.closePad?.()
+    this.closePad = null
     this.panel.remove()
     this.panel = null
     this.dom.classList.remove('editing')
@@ -229,6 +284,7 @@ class MathView implements NodeView {
   }
 
   destroy() {
+    this.closePad?.()
     this.panel?.remove()
   }
 }
