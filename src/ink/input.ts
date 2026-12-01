@@ -93,8 +93,75 @@ export type PenSignal = 'tip' | 'side' | 'extra' | 'eraser'
 export function penSignal(e: PointerEvent): PenSignal | null {
   if (e.pointerType !== 'pen') return null
   if (isEraserEnd(e)) return 'eraser'
+  // Hovering with the left button down = a pen button held in the air (Chrome on Android).
+  if (e.type === 'pointermove' && (e.buttons & 1) !== 0 && e.pressure === 0) return 'side'
   const b = sideButton(e)
   return b === 1 ? 'side' : b === 2 ? 'extra' : 'tip'
+}
+
+/*
+ * Chrome on Android keeps the S Pen's button to itself while the pen touches the
+ * screen (it selects text), so the page never sees a stroke made with it held.
+ * While the pen hovers, though, the button shows (as the left button, with no
+ * contact). So:
+ *  - click the button in the air: switch to the button's tool (Settings → Side
+ *    button; the eraser by default), click again to switch back;
+ *  - hold it in the air and then touch: that stroke uses the button's tool (when
+ *    the system lets the stroke through).
+ */
+let airHeld = false
+let airSince = 0
+let airUsed = false
+/** The tool to go back to after an air click (undefined: not switched). */
+let beforeAir: string | null | undefined
+const penContact = new Set<number>()
+let airWired = false
+
+function wireAirButton() {
+  if (airWired) return
+  airWired = true
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerType !== 'pen' || penContact.has(e.pointerId)) return
+      const held = (e.buttons & 1) !== 0 && e.pressure === 0
+      if (held && !airHeld) {
+        airHeld = true
+        airSince = performance.now()
+        airUsed = false
+      } else if (!held && airHeld) {
+        airHeld = false
+        if (!airUsed && performance.now() - airSince < 700) toggleAirTool()
+      }
+    },
+    true,
+  )
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType !== 'pen') return
+      penContact.add(e.pointerId)
+      if (airHeld) airUsed = true
+    },
+    true,
+  )
+  const lift = (e: PointerEvent) => penContact.delete(e.pointerId)
+  window.addEventListener('pointerup', lift, true)
+  window.addEventListener('pointercancel', lift, true)
+}
+
+function toggleAirTool() {
+  const s = getSettings()
+  const kind = s.penButton1 === 'none' ? null : s.penButton1
+  const tool = kind ? s.tools.find((t) => t.kind === kind) : null
+  if (!tool) return
+  if (s.activeToolId === tool.id && beforeAir !== undefined) {
+    updateSettings({ activeToolId: beforeAir })
+    beforeAir = undefined
+  } else {
+    beforeAir = s.activeToolId
+    updateSettings({ activeToolId: tool.id })
+  }
 }
 
 function hardwareTool(e: PointerEvent): ToolPreset | 'passthrough' | null {
@@ -103,7 +170,8 @@ function hardwareTool(e: PointerEvent): ToolPreset | 'passthrough' | null {
     const action = getSettings().penEraser ?? 'eraser'
     return action === 'none' ? null : presetFor(action)
   }
-  const b = sideButton(e)
+  // Held in the air just before touching (S Pen in Chrome on Android): like the side button.
+  const b = sideButton(e) || (e.pointerType === 'pen' && e.type === 'pointerdown' && airHeld ? 1 : 0)
   if (!b) return null
   const s = getSettings()
   const action = b === 1 ? s.penButton1 : s.penButton2
@@ -124,6 +192,7 @@ function toolFor(e: PointerEvent): ToolPreset | null {
 }
 
 export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface | null): () => void {
+  wireAirButton()
   pageSurfaces.push(pageSurface)
   let active: { id: number; surface: InkSurface; hardware: boolean; pen: boolean } | null = null
   let lastPen = 0

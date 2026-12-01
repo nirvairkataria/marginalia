@@ -337,11 +337,15 @@ export class InkSurface {
   /** Which gesture (if any) a finished pen stroke is (Settings → Pen & touch → Gestures). */
   private recognize(pts: number[], tool: ToolPreset, holdMs: number): { type: 'shape'; pts: number[] } | { type: 'scratch' | 'select'; ids: string[] } | null {
     const g = getSettings().gestures ?? { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true }
+    // Gestures are judged by how they look on screen (the same scratch at 200% zoom is
+    // half as big in page units): measure in screen pixels.
+    const z = this.opts.zoom()
+    const onScreen = z === 1 ? pts : pts.map((v, i) => (i % 3 === 2 ? v : v * z))
     if (g.holdShape && holdMs >= 450) {
-      const shaped = snapShape(pts)
-      if (shaped) return { type: 'shape', pts: shaped }
+      const shaped = snapShape(onScreen)
+      if (shaped) return { type: 'shape', pts: z === 1 ? shaped : shaped.map((v, i) => (i % 3 === 2 ? v : v / z)) }
     }
-    if (g.scratchErase && isScratch(pts)) {
+    if (g.scratchErase && isScratch(onScreen)) {
       const r = Math.max(3, tool.width / 2 + 2)
       const ids: string[] = []
       for (const s of this.map.values()) {
@@ -355,7 +359,7 @@ export class InkSurface {
       }
       if (ids.length) return { type: 'scratch', ids }
     }
-    if (g.circleSelect && isClosedLoop(pts)) {
+    if (g.circleSelect && isClosedLoop(onScreen)) {
       const poly = loopPolygon(pts)
       const ids: string[] = []
       for (const s of this.map.values()) {
