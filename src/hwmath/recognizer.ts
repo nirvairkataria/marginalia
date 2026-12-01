@@ -1,11 +1,21 @@
 import { useSyncExternalStore } from 'react'
 import { CACHE_NAME, fileUrl, MODEL_BYTES, MODEL_FILES, modelBase } from './model'
-import type { Stroke } from './render'
+import { NATIVE, nativeHasFiles, nativeRecognize, nativeRemove, nativeSave } from './native'
+import { strokesToTensorData, type Stroke } from './render'
+import { cleanLatex, LatexTokenizer, sameReading, type TokenizerData } from './tokenizer'
 
 /**
  * Main-thread side of handwriting recognition: model download (with progress),
- * the worker, and recognise(strokes) -> LaTeX.
+ * the engine, and recognise(strokes) -> LaTeX readings.
+ *
+ * Two engines: in the desktop app the network runs natively (fast, and can
+ * offer alternative readings); in browsers it runs in a worker with
+ * onnxruntime-web (WebAssembly), one reading at a time.
  */
+
+/** Files kept in Cache Storage: all of them in a browser, only the tokenizer in the desktop app. */
+const isNet = (path: string) => path.endsWith('.onnx')
+const inCache = (path: string) => !NATIVE || !isNet(path)
 
 export type ModelState =
   | { status: 'unknown' }
@@ -38,8 +48,17 @@ export async function checkModel(): Promise<boolean> {
   try {
     const cache = await caches.open(CACHE_NAME)
     const base = modelBase()
-    const all = await Promise.all(MODEL_FILES.map((f) => cache.match(fileUrl(base, f.path))))
-    const ok = all.every(Boolean)
+    const cached = await Promise.all(MODEL_FILES.filter((f) => inCache(f.path)).map((f) => cache.match(fileUrl(base, f.path))))
+    let ok = cached.every(Boolean)
+    if (NATIVE && ok && !(await nativeHasFiles())) {
+      ok = false
+      // Downloaded before the desktop app had its own engine: move the files over (no download).
+      const old = await Promise.all(MODEL_FILES.filter((f) => isNet(f.path)).map((f) => cache.match(fileUrl(base, f.path))))
+      if (old.every(Boolean) && state.status !== 'downloading') {
+        void downloadModel().catch(() => {})
+        return false
+      }
+    }
     if (state.status === 'unknown' || state.status === 'missing' || state.status === 'ready') set(ok ? { status: 'ready' } : { status: 'missing' })
     return ok
   } catch {
@@ -57,10 +76,25 @@ export function downloadModel(): Promise<void> {
     let done = 0
     set({ status: 'downloading', loaded: 0, total: MODEL_BYTES })
     try {
+      const nativeHas = NATIVE && (await nativeHasFiles())
       for (const f of MODEL_FILES) {
         const url = fileUrl(base, f.path)
+        const progress = (n: number) => {
+          done += n
+          set({ status: 'downloading', loaded: done, total: MODEL_BYTES })
+        }
+        if (!inCache(f.path)) {
+          // Desktop: straight into the app's data folder (from an older cached copy if there is one).
+          if (!nativeHas) {
+            const res = (await cache.match(url)) ?? (await fetch(url))
+            if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}) for ${f.path}`)
+            await nativeSave(f.path, res.body, progress)
+          } else progress(f.bytes)
+          await cache.delete(url)
+          continue
+        }
         if (await cache.match(url)) {
-          done += f.bytes
+          progress(f.bytes)
           continue
         }
         const res = await fetch(url)
@@ -71,8 +105,7 @@ export function downloadModel(): Promise<void> {
           const { done: end, value } = await reader.read()
           if (end) break
           chunks.push(value)
-          done += value.length
-          set({ status: 'downloading', loaded: done, total: MODEL_BYTES })
+          progress(value.length)
         }
         await cache.put(url, new Response(new Blob(chunks as BlobPart[]), { headers: { 'Content-Type': 'application/octet-stream' } }))
       }
@@ -89,6 +122,8 @@ export function downloadModel(): Promise<void> {
 
 export async function removeModel() {
   killWorker('Model removed')
+  tokenizer = null
+  if (NATIVE) await nativeRemove()
   await caches.delete(CACHE_NAME)
   set({ status: 'missing' })
 }
@@ -207,13 +242,35 @@ function runOnce(strokes: Stroke[]): Promise<string> {
   })
 }
 
+/** Readings of some handwriting, best first. */
+export interface Readings {
+  latex: string[]
+  /** true when these are the final readings (with alternatives, in the desktop app) */
+  final: boolean
+}
+
+/** Whether this engine can offer alternative readings (the desktop app's). */
+export const OFFERS_ALTERNATIVES = NATIVE
+
 /**
  * Recognise handwritten maths. Strokes are in any coordinate system (only their
- * shape matters). If the multi-threaded engine stalls, falls back to one thread
+ * shape matters).
+ *  - 'quick': the single most likely reading, as fast as possible (while writing).
+ *  - 'best': up to three different readings, best first (when writing pauses);
+ *    the same as 'quick' where alternatives aren't available.
+ */
+export async function recognize(strokes: Stroke[], mode: 'quick' | 'best' = 'quick'): Promise<Readings> {
+  if (!strokes.some((s) => s.length)) return { latex: [], final: true }
+  if (NATIVE) return recognizeNative(strokes, mode)
+  const latex = await recognizeWasm(strokes)
+  return { latex: latex ? [latex] : [], final: true }
+}
+
+/**
+ * Browser engine. If the multi-threaded engine stalls, falls back to one thread
  * (slower, but works everywhere) and keeps using it on this device.
  */
-export async function recognize(strokes: Stroke[]): Promise<string> {
-  if (!strokes.some((s) => s.length)) return ''
+async function recognizeWasm(strokes: Stroke[]): Promise<string> {
   try {
     return await runOnce(strokes)
   } catch (e) {
@@ -230,9 +287,54 @@ export async function recognize(strokes: Stroke[]): Promise<string> {
   }
 }
 
+// --- desktop: native engine ---------------------------------------------------
+
+let tokenizer: Promise<LatexTokenizer> | null = null
+function getTokenizer(): Promise<LatexTokenizer> {
+  tokenizer ??= (async () => {
+    const cache = await caches.open(CACHE_NAME)
+    const res = await cache.match(fileUrl(modelBase(), 'tokenizer.json'))
+    if (!res) throw new Error('The handwriting model isn’t downloaded')
+    return new LatexTokenizer((await res.json()) as TokenizerData)
+  })()
+  tokenizer.catch(() => (tokenizer = null))
+  return tokenizer
+}
+
+let nativeStarted = false
+async function recognizeNative(strokes: Stroke[], mode: 'quick' | 'best'): Promise<Readings> {
+  const tok = await getTokenizer()
+  if (!nativeStarted) {
+    engine.stage = 'Starting the recogniser…'
+    engineChanged()
+  }
+  try {
+    const r = await nativeRecognize(strokesToTensorData(strokes), mode === 'best' ? 'beam' : 'greedy', 5)
+    nativeStarted = true
+    engine.stage = ''
+    engine.threads = r.threads
+    engine.lastMs = lastMs = r.ms
+    engineChanged()
+    const out: string[] = []
+    for (const reading of r.readings) {
+      const latex = cleanLatex(tok.decode(reading.ids))
+      if (latex && !out.some((x) => sameReading(x, latex))) out.push(latex)
+      if (out.length === 3) break
+    }
+    return { latex: out, final: mode === 'best' }
+  } catch (e) {
+    engine.stage = ''
+    engineChanged()
+    throw e instanceof Error ? e : new Error(String(e))
+  }
+}
+
 /** Start loading the model in the background (e.g. when the pad opens). */
 export function warmUp() {
-  if (state.status === 'ready') void ensureWorker().catch(() => {})
+  if (state.status !== 'ready') return
+  if (!NATIVE) return void ensureWorker().catch(() => {})
+  // Load the model now (a blank page reads as nothing), so the first real reading is quick.
+  if (!nativeStarted) void recognizeNative([[{ x: 0, y: 0 }, { x: 0.01, y: 0 }]], 'quick').catch(() => {})
 }
 
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__hwmath = { recognize, downloadModel, checkModel, getModelState, engine, get lastMs() { return lastMs } }

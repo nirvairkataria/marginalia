@@ -1,3 +1,6 @@
+#[cfg(desktop)]
+mod hwmath;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -5,6 +8,8 @@ pub fn run() {
     // Folders picked outside the home folder (e.g. another drive) stay accessible after restart
     .plugin(tauri_plugin_persisted_scope::init())
     .plugin(tauri_plugin_dialog::init())
+    .manage(hwstate())
+    .invoke_handler(handlers())
     .setup(|app| {
       // Updates: checks the "latest" release on GitHub for a newer, signed build.
       #[cfg(desktop)]
@@ -23,4 +28,21 @@ pub fn run() {
     })
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
+}
+
+// Handwriting to maths, run natively (desktop only).
+#[cfg(desktop)]
+fn hwstate() -> hwmath::HwState {
+  hwmath::HwState { engine: std::sync::Mutex::new(None) }
+}
+#[cfg(not(desktop))]
+fn hwstate() {}
+
+#[cfg(desktop)]
+fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+  tauri::generate_handler![hwmath::hwmath_native_status, hwmath::hwmath_save_file, hwmath::hwmath_remove, hwmath::hwmath_recognize]
+}
+#[cfg(not(desktop))]
+fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+  tauri::generate_handler![]
 }

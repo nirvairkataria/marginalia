@@ -64,3 +64,26 @@ export class LatexTokenizer {
     return out.trim()
   }
 }
+
+/** The model wraps display maths in \[ \]; the editor wants just the formula. */
+export function cleanLatex(s: string): string {
+  return s
+    .trim()
+    .replace(/^\\\[\s*/, '')
+    .replace(/\s*\\\]$/, '')
+    .replace(/^\$+|\$+$/g, '')
+    .trim()
+}
+
+/** Two readings that only differ in spacing or spelling of the same command are one reading. */
+export function sameReading(a: string, b: string): boolean {
+  const norm = (s: string) =>
+    s
+      .replace(/\\(left|right|displaystyle)(?![a-zA-Z])/g, '')
+      .replace(/\\ne(?![a-zA-Z])/g, '\\neq')
+      .replace(/\\le(?![a-zA-Z])/g, '\\leq')
+      .replace(/\\ge(?![a-zA-Z])/g, '\\geq')
+      .replace(/\\(mathrm|operatorname)\{([^{}]*)\}/g, '$2')
+      .replace(/\\[,;:! ]|\s+/g, '')
+  return norm(a) === norm(b)
+}
