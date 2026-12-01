@@ -1,4 +1,6 @@
-import { downloadModel, getModelState, recognize, checkModel, warmUp, type ModelState } from './recognizer'
+import { penSignal } from '../ink/input'
+import { getSettings, type PenButtonAction } from '../lib/settings'
+import { checkModel, downloadModel, engine, getModelState, onEngineChange, recognize, warmUp, type ModelState } from './recognizer'
 import { MODEL_BYTES } from './model'
 import type { Stroke } from './render'
 
@@ -56,7 +58,7 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
     b.addEventListener('click', fn)
     return b
   }
-  const undoBtn = btn('↶ Undo', 'Remove the last stroke', () => {
+  const undoBtn = btn('↶ Undo', 'Remove the last stroke (the pen’s eraser also erases strokes)', () => {
     strokes.pop()
     redraw()
     schedule()
@@ -118,26 +120,64 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
     const sy = canvas.height / (window.devicePixelRatio || 1) / r.height
     return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy }
   }
+  /** What a pen button does here: the same as on the page (Settings → Pen & touch); only "Eraser" matters. */
+  const buttonAction = (e: PointerEvent): PenButtonAction | null => {
+    const sig = penSignal(e)
+    const s = getSettings()
+    if (sig === 'eraser') return s.penEraser ?? 'eraser'
+    if (sig === 'side') return s.penButton1
+    if (sig === 'extra') return s.penButton2
+    return null
+  }
+  const ERASE_RADIUS = 10
+  const eraseAt = (p: { x: number; y: number }) => {
+    const before = strokes.length
+    strokes = strokes.filter((s) => !s.some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= ERASE_RADIUS))
+    if (strokes.length !== before) redraw()
+    return strokes.length !== before
+  }
+
   let pointer: number | null = null
+  let erasing = false
+  let erased = false
   canvas.addEventListener('pointerdown', (e) => {
-    if (pointer !== null || (e.pointerType === 'mouse' && e.button !== 0)) return
+    if (pointer !== null || (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 5)) return
     e.preventDefault()
     e.stopPropagation()
     pointer = e.pointerId
-    canvas.setPointerCapture(e.pointerId)
-    current = [pos(e)]
+    try {
+      canvas.setPointerCapture(e.pointerId)
+    } catch {
+      /* e.g. a pointer the browser no longer tracks */
+    }
     window.clearTimeout(timer)
+    erasing = buttonAction(e) === 'eraser'
+    erased = false
+    if (erasing) {
+      erased = eraseAt(pos(e))
+      return
+    }
+    current = [pos(e)]
     redraw()
   })
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== pointer || !current) return
+    if (e.pointerId !== pointer) return
     const evs = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e]
-    for (const ev of evs.length ? evs : [e]) current.push(pos(ev))
-    redraw()
+    for (const ev of evs.length ? evs : [e]) {
+      if (erasing) erased = eraseAt(pos(ev)) || erased
+      else current?.push(pos(ev))
+    }
+    if (!erasing) redraw()
   })
   const end = (e: PointerEvent) => {
-    if (e.pointerId !== pointer || !current) return
+    if (e.pointerId !== pointer) return
     pointer = null
+    if (erasing) {
+      erasing = false
+      if (erased) schedule()
+      return
+    }
+    if (!current) return
     strokes.push(current)
     current = null
     redraw()
@@ -163,7 +203,10 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
   const run = async () => {
     if (getModelState().status !== 'ready') return
     const mine = ++seq
-    status.textContent = 'Reading…'
+    status.textContent = engine.stage || 'Reading…'
+    const offStage = onEngineChange(() => {
+      if (mine === seq) status.textContent = engine.stage || 'Reading…'
+    })
     try {
       const latex = await recognize(strokes.map((s) => s.slice()))
       if (mine !== seq) return
@@ -172,7 +215,9 @@ export function createInkPad(opts: InkPadOptions): { el: HTMLElement; clear: () 
       showResult()
       if (live) opts.onLive!(latex)
     } catch (err) {
-      if (mine === seq) status.textContent = `Couldn’t read the writing: ${err instanceof Error ? err.message : err}`
+      if (mine === seq) status.textContent = `Couldn’t read the writing: ${err instanceof Error ? err.message : err}. Try another stroke, or tell the developer this message.`
+    } finally {
+      offStage()
     }
   }
   const showResult = () => {

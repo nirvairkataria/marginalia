@@ -811,6 +811,9 @@ button {
 .page.pen-hw .ProseMirror {
   pointer-events: none;
 }
+.page.pen-hw .ProseMirror [data-ink-ignore] {
+  pointer-events: auto; /* e.g. the handwriting pad, which erases with the pen's eraser */
+}
 
 /* ---------- Canvas blocks ---------- */
 
@@ -4008,10 +4011,7 @@ button.live-presence:hover {
   height: 170px;
   border: 1.5px dashed var(--rule);
   border-radius: 10px;
-  background:
-    linear-gradient(var(--paper), var(--paper)) padding-box,
-    var(--paper);
-  background-image: linear-gradient(to bottom, transparent calc(62% - 1px), var(--grid-line) calc(62% - 1px), var(--grid-line) 62%, transparent 62%);
+  background: var(--paper);
   overflow: hidden;
 }
 .ink-pad-area.disabled {
@@ -4024,7 +4024,7 @@ button.live-presence:hover {
   width: 100%;
   height: 100%;
   touch-action: none;
-  cursor: crosshair;
+  cursor: default; /* the pen keeps Windows' own pen cursor */
 }
 .ink-pad-placeholder {
   position: absolute;
