@@ -114,7 +114,7 @@ function toolFor(e: PointerEvent): ToolPreset | null {
 }
 
 export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface | null): () => void {
-  let active: { id: number; surface: InkSurface } | null = null
+  let active: { id: number; surface: InkSurface; hardware: boolean; pen: boolean } | null = null
   let lastPen = 0
   let suppressClick = false
   let penNearTimer = 0
@@ -183,7 +183,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
       }
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return
-    if (sideButton(e)) lastSideButton = performance.now()
+    if (sideButton(e) || isEraserEnd(e)) lastSideButton = performance.now()
     let tool = toolFor(e)
     // Pen tip on a lasso selection drags it even with the text tool selected
     // (e.g. after lassoing with the side button while the pen writes text).
@@ -205,7 +205,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     } catch {
       /* synthetic or already-released pointer */
     }
-    active = { id: e.pointerId, surface }
+    active = { id: e.pointerId, surface, hardware, pen: e.pointerType === 'pen' }
     suppressClick = true
     surface.begin(e, tool)
   }
@@ -216,6 +216,22 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     if (e.pointerType === 'pen') penNear(e)
     if (active && e.pointerId === active.id) {
       e.preventDefault()
+      /*
+       * Some pens only report their button once the tip is down and moving (e.g. the
+       * S Pen's button in Chrome on Android arrives as the eraser signal mid-stroke,
+       * and on some tablets the button is pressed just after touching). Switch the
+       * stroke to that button's tool from here on.
+       */
+      if (active.pen && !active.hardware) {
+        const hw = hardwareTool(e)
+        if (hw && hw !== 'passthrough') {
+          if (sideButton(e) || isEraserEnd(e)) lastSideButton = performance.now()
+          active.surface.cancel()
+          active.surface.begin(e, hw)
+          active.hardware = true
+          return
+        }
+      }
       const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
       active.surface.move(events.length ? events : [e])
       return
@@ -260,9 +276,13 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   const onMouseDown = () => {
     suppressClick = false
   }
-  // Windows turns a side-button press into a right-click; don't show a menu when we used it.
+  // Windows turns a side-button press into a right-click (Android: a long press); don't show a menu when we used it.
   const onContextMenu = (e: MouseEvent) => {
-    if (performance.now() - lastSideButton < 1500) e.preventDefault()
+    if (active?.pen || performance.now() - lastSideButton < 1500) e.preventDefault()
+  }
+  // Android starts selecting text when the pen's button is held: not while the pen is inking.
+  const onSelectStart = (e: Event) => {
+    if (active?.pen) e.preventDefault()
   }
 
   page.addEventListener('pointerdown', onDown, true)
@@ -273,7 +293,9 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   page.addEventListener('click', onClick, true)
   page.addEventListener('mousedown', onMouseDown, true)
   page.addEventListener('contextmenu', onContextMenu, true)
+  document.addEventListener('selectstart', onSelectStart, true)
   return () => {
+    document.removeEventListener('selectstart', onSelectStart, true)
     page.removeEventListener('contextmenu', onContextMenu, true)
     page.removeEventListener('pointerdown', onDown, true)
     page.removeEventListener('pointermove', onMove, true)

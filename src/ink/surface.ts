@@ -165,7 +165,11 @@ export class InkSurface {
     const z = this.opts.zoom()
     const { width, height } = this.opts.size()
     const vp = this.opts.viewport?.() ?? { top: 0, height }
-    return { top: vp.top, height: vp.height, width, scale: (window.devicePixelRatio || 1) * z, dark: isDark() }
+    // Zoomed far in, full resolution would need canvases larger than tablets' GPUs
+    // allow (they then show as black): keep each canvas under ~12 million pixels.
+    const full = (window.devicePixelRatio || 1) * z
+    const scale = Math.min(full, Math.sqrt(12e6 / Math.max(1, width * vp.height)))
+    return { top: vp.top, height: vp.height, width, scale, dark: isDark() }
   }
 
   // ---------- rendering ----------
