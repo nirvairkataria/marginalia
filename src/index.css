@@ -4142,3 +4142,25 @@ button.live-presence:hover {
 .ink-pad-placeholder[hidden] {
   display: none;
 }
+
+/* Lassoed ink dragged over a canvas: it will drop into it */
+.ink-drop-target {
+  box-shadow: inset 0 0 0 2px #5aa9f0;
+  background-color: rgba(90, 169, 240, 0.14) !important;
+  transition: background-color 0.1s, box-shadow 0.1s;
+}
+/* Tap with the lasso: paste copied ink here */
+.ink-paste-pop {
+  position: fixed;
+  z-index: 1000;
+}
+.ink-paste-pop button {
+  padding: 7px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--menu-bg);
+  color: var(--ink);
+  font: 13px var(--font-ui);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+}

@@ -75,7 +75,7 @@ type Mode =
   | { type: 'draw'; tool: ToolPreset; pts: number[]; sim: boolean; still: { x: number; y: number; since: number } }
   | { type: 'erase'; tool: ToolPreset; x: number; y: number }
   | { type: 'lasso'; poly: number[] }
-  | { type: 'move'; startX: number; startY: number; dx: number; dy: number }
+  | { type: 'move'; startX: number; startY: number; dx: number; dy: number; target?: DropTarget | null }
   | { type: 'scale'; ox: number; oy: number; startX: number; startY: number; k: number }
 
 let surfaceWithSelection: InkSurface | null = null
@@ -105,6 +105,22 @@ export function duplicateSelection(): boolean {
   surfaceWithSelection.duplicateSelected()
   return true
 }
+
+/** Another ink surface (a canvas block) that dragged ink would drop into, and its element to light up. */
+export interface DropTarget {
+  surface: InkSurface
+  el: HTMLElement
+}
+let dropTargetAt: ((clientX: number, clientY: number) => DropTarget | null) | null = null
+export function setDropTargetResolver(fn: (clientX: number, clientY: number) => DropTarget | null) {
+  dropTargetAt = fn
+}
+/** A lasso tap (no loop drawn) on a surface: e.g. offers to paste copied ink there. */
+let lassoTap: ((surface: InkSurface, clientX: number, clientY: number) => void) | null = null
+export function setLassoTapHandler(fn: (surface: InkSurface, clientX: number, clientY: number) => void) {
+  lassoTap = fn
+}
+const setDropHighlight = (t: DropTarget | null | undefined, on: boolean) => t?.el.classList.toggle('ink-drop-target', on)
 
 export function selectionSurface(): InkSurface | null {
   return surfaceWithSelection?.hasSelection() ? surfaceWithSelection : null
@@ -149,6 +165,28 @@ export class InkSurface {
     const r = this.opts.origin.getBoundingClientRect()
     const z = this.opts.zoom()
     return { x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z }
+  }
+
+  /** Surface coordinates -> screen (client) coordinates. */
+  toClient(x: number, y: number) {
+    const r = this.opts.origin.getBoundingClientRect()
+    const z = this.opts.zoom()
+    return { x: r.left + x * z, y: r.top + y * z }
+  }
+
+  /** Whether a screen point lies on this surface. */
+  contains(clientX: number, clientY: number) {
+    const r = this.opts.origin.getBoundingClientRect()
+    return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom
+  }
+
+  /** Screen rectangle of this surface. */
+  clientRect() {
+    return this.opts.origin.getBoundingClientRect()
+  }
+
+  zoom() {
+    return this.opts.zoom()
   }
 
   private offset = (s: Stroke) => {
@@ -423,6 +461,13 @@ export class InkSurface {
       } else if (m.type === 'move') {
         m.dx = x - m.startX
         m.dy = y - m.startY
+        const hit = dropTargetAt?.(e.clientX, e.clientY) ?? null
+        const target = hit && hit.surface !== this ? hit : null
+        if (target?.el !== m.target?.el) {
+          setDropHighlight(m.target, false)
+          setDropHighlight(target, true)
+          m.target = target
+        }
       } else if (m.type === 'scale') {
         const box = this.selectionBox()
         if (!box) continue
@@ -498,7 +543,13 @@ export class InkSurface {
         breakUndoGroup()
       }
     } else if (m.type === 'lasso') {
-      if (m.poly.length >= 6) {
+      const xs = m.poly.filter((_, i) => i % 2 === 0)
+      const ys = m.poly.filter((_, i) => i % 2 === 1)
+      const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * this.opts.zoom()
+      if (extent < 8 && lassoTap) {
+        const c = this.toClient(m.poly[0], m.poly[1])
+        lassoTap(this, c.x, c.y)
+      } else if (m.poly.length >= 6) {
         for (const s of this.map.values()) {
           const { dx, dy } = this.offset(s)
           if (strokeInLasso(s, dx, dy, m.poly)) this.selection.add(s.id)
@@ -508,6 +559,9 @@ export class InkSurface {
           selectionChanged()
         }
       }
+    } else if (m.type === 'move' && m.target) {
+      setDropHighlight(m.target, false)
+      this.moveSelectionInto(m.target.surface, m.dx, m.dy)
     } else if (m.type === 'move' || m.type === 'scale') {
       const t = m.type === 'move' ? (x: number, y: number): [number, number] => [x + m.dx, y + m.dy] : (x: number, y: number): [number, number] => [m.ox + (x - m.ox) * m.k, m.oy + (y - m.oy) * m.k]
       const scale = m.type === 'scale' ? m.k : 1
@@ -527,6 +581,7 @@ export class InkSurface {
   }
 
   cancel() {
+    if (this.mode.type === 'move') setDropHighlight(this.mode.target, false)
     this.mode = { type: 'idle' }
     this.hidden.clear()
     this.requestRender()
@@ -633,6 +688,73 @@ export class InkSurface {
     this.selection = new Set(ids)
     this.requestRender()
     selectionChanged()
+  }
+
+  /**
+   * The selected strokes with their points in this surface's coordinates (not
+   * attached to any block), for the clipboard or moving to another surface.
+   */
+  exportSelection(): Stroke[] {
+    return this.selectedStrokes()
+      .sort((a, b) => a.z - b.z)
+      .map((s) => {
+        const { dx, dy } = this.offset(s)
+        const pts = s.pts.slice()
+        for (let i = 0; i < pts.length; i += 3) {
+          pts[i] += dx
+          pts[i + 1] += dy
+        }
+        const { anchor: _a, ay: _y, ...rest } = s
+        return { ...rest, pts }
+      })
+  }
+
+  /**
+   * Add strokes (points in this surface's coordinates, e.g. from exportSelection),
+   * as new strokes on top of the others, and select them.
+   */
+  insertStrokes(strokes: Stroke[], t: (x: number, y: number) => [number, number] = (x, y) => [x, y], scale = 1) {
+    let z = this.nextZ()
+    const ids: string[] = []
+    this.tx(() => {
+      for (const s of strokes) {
+        const pts: number[] = []
+        for (let i = 0; i + 2 < s.pts.length; i += 3) {
+          const [x, y] = t(s.pts[i], s.pts[i + 1])
+          pts.push(x, y, s.pts[i + 2])
+        }
+        const { anchor: _a, ay: _y, ...rest } = s
+        const placed = this.place({ ...rest, width: s.width * scale, id: this.newId(), z: z++ }, pts)
+        this.map.set(placed.id, placed)
+        ids.push(placed.id)
+      }
+    })
+    if (surfaceWithSelection && surfaceWithSelection !== this) surfaceWithSelection.clearSelection()
+    this.selection = new Set(ids)
+    surfaceWithSelection = ids.length ? this : surfaceWithSelection
+    this.requestRender()
+    selectionChanged()
+  }
+
+  /** Move the selection (dragged by dx, dy) into another surface, e.g. a canvas block: one undo step. */
+  moveSelectionInto(target: InkSurface, dx: number, dy: number) {
+    const strokes = this.exportSelection()
+    const ids = [...this.selection]
+    const ratio = this.opts.zoom() / target.zoom()
+    // Same place on screen: through screen coordinates (the surfaces may be zoomed differently).
+    const t = (x: number, y: number): [number, number] => {
+      const c = this.toClient(x + dx, y + dy)
+      const p = target.toSurface({ clientX: c.x, clientY: c.y })
+      return [p.x, p.y]
+    }
+    this.tx(() => {
+      for (const id of ids) this.map.delete(id)
+      target.insertStrokes(strokes, t, ratio)
+    })
+    this.selection.clear()
+    this.hidden.clear()
+    this.requestRender()
+    breakUndoGroup()
   }
 
   /** The selected strokes (for the selection menu). */
