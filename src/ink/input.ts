@@ -1,3 +1,4 @@
+import { isDesktop } from '../lib/library/backends'
 import { activeTool, getSettings, updateSettings, type PenButtonAction } from '../lib/settings'
 import { clearAllSelections, deleteSelection, duplicateSelection, selectionSurface, type InkSurface } from './surface'
 import type { ToolPreset } from './types'
@@ -125,6 +126,13 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     // leave touch-action alone so Windows handwriting-to-text still works.
     if (!toolFor(e)) return
     lastPen = performance.now()
+    /*
+     * Windows app: touch-action stops the pen panning the page (and Windows
+     * handwriting). Not on tablets: there it would also stop the next finger
+     * drag from scrolling for as long as the pen hovers nearby; the pen's own
+     * touch is kept from scrolling in onTouchStart instead.
+     */
+    if (!isDesktop()) return
     page.classList.add('pen-near')
     window.clearTimeout(penNearTimer)
     penNearTimer = window.setTimeout(() => page.classList.remove('pen-near'), 1200)
@@ -276,6 +284,19 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   const onMouseDown = () => {
     suppressClick = false
   }
+  /*
+   * Tablets (Chrome on Android, Safari on iPad): the pen's contact also arrives as a
+   * touch, which would scroll the page. Cancel just that touch while the pen is
+   * inking; fingers keep scrolling as normal.
+   */
+  const onTouchStart = (e: TouchEvent) => {
+    const s = getSettings()
+    const stylus = [...e.changedTouches].some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus')
+    if (active?.pen || (stylus && !(e.target as HTMLElement).closest?.('[data-ink-ignore]') && (activeTool(s) || s.penInTextMode === 'ink'))) {
+      if (e.cancelable) e.preventDefault()
+    }
+  }
+
   // Windows turns a side-button press into a right-click (Android: a long press); don't show a menu when we used it.
   const onContextMenu = (e: MouseEvent) => {
     if (active?.pen || performance.now() - lastSideButton < 1500) e.preventDefault()
@@ -293,8 +314,10 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   page.addEventListener('click', onClick, true)
   page.addEventListener('mousedown', onMouseDown, true)
   page.addEventListener('contextmenu', onContextMenu, true)
+  page.addEventListener('touchstart', onTouchStart, { capture: true, passive: false })
   document.addEventListener('selectstart', onSelectStart, true)
   return () => {
+    page.removeEventListener('touchstart', onTouchStart, true)
     document.removeEventListener('selectstart', onSelectStart, true)
     page.removeEventListener('contextmenu', onContextMenu, true)
     page.removeEventListener('pointerdown', onDown, true)
