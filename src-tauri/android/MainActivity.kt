@@ -3,6 +3,7 @@ package dev.marginalia.app
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.webkit.WebView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -31,6 +32,15 @@ class MainActivity : TauriActivity() {
       v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
       WindowInsetsCompat.CONSUMED
     }
+  }
+
+  /**
+   * Notes must lay out exactly as on the other devices (line breaks decide where ink
+   * sits): don't scale the page's text with Android's font-size setting. (Zoom in
+   * the app with a pinch instead.)
+   */
+  override fun onWebViewCreate(webView: WebView) {
+    webView.settings.textZoom = 100
   }
 
   override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

@@ -30,8 +30,11 @@
   --code-invalid: #d0312d;
 
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-body: 'Charter', 'Iowan Old Style', 'Source Serif 4', Georgia, serif;
-  --font-mono: 'Cascadia Code', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  /* Page content: fonts bundled with the app (identical layout on every device).
+     Gelasio has the same letter widths as Georgia, which Windows showed before. */
+  --font-body: 'Gelasio', Georgia, serif;
+  --font-heading: 'Open Sans Variable', 'Segoe UI', sans-serif;
+  --font-mono: 'Cascadia Code', ui-monospace, Consolas, monospace;
 
   color-scheme: light;
 }
@@ -117,6 +120,9 @@ body,
 /* The app zooms the page itself (pinch / Ctrl + wheel): the browser's own pinch zoom would take the toolbar off screen. */
 html {
   touch-action: pan-x pan-y;
+  /* No automatic text enlarging on phones/tablets: notes lay out the same everywhere. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -341,7 +347,7 @@ button {
 .prose h1,
 .prose h2,
 .prose h3 {
-  font-family: var(--font-ui);
+  font-family: var(--font-heading);
   line-height: 1.25;
   margin: 1.4em 0 0.3em;
   letter-spacing: -0.01em;
