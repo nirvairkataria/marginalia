@@ -64,3 +64,62 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/publish-latest.sh
+
+  android:
+    name: Android app (APK)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Version
+        run: node .github/scripts/set-version.mjs
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+      # The Android project is generated fresh each build; Marginalia's own activity
+      # (S Pen button → eraser, screen insets) replaces the generated one.
+      - name: Android project
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android init --ci
+          npx tauri icon src-tauri/app-icon.png
+          cp src-tauri/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/dev/marginalia/app/MainActivity.kt
+      - name: Build
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android build --apk --target aarch64 --ci
+      # Signed with the key from the repository secrets, so a new APK installs over
+      # the old one. Without them, a one-off key is used (uninstall before updating).
+      - name: Sign
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: .github/scripts/sign-apk.sh
+      - name: Keep the APK (pull requests, 5 days)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: marginalia-android-apk
+          path: Marginalia_*_android.apk
+          retention-days: 5
+      - name: Publish to the "latest" pre-release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/publish-apk.sh

@@ -28,8 +28,10 @@ if [ -f "$exe.sig" ]; then
 fi
 
 # Upload first, then remove the previous build's files (their names include the old version).
+# Only the Windows files: the Android job manages its own APK.
 gh release upload latest "${files[@]}" --clobber
 for a in $(gh release view latest --json assets --jq '.assets[].name'); do
+  case "$a" in *.exe | *.msi | *.sig | latest.json) ;; *) continue ;; esac
   keep=false
   for f in "${files[@]}"; do [ "$(basename "$f")" = "$a" ] && keep=true; done
   $keep || gh release delete-asset latest "$a" --yes

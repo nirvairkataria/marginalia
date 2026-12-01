@@ -22,7 +22,12 @@ export interface LibraryBackend {
   mkdir(path: string): Promise<void>
 }
 
-export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+/** Running inside the installed app (desktop or Android), not a browser. */
+export const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+/** The Android app: works like the tablet web app (notes in the app's storage, sync through the relay). */
+export const isAndroidApp = () => isTauri() && /Android/i.test(navigator.userAgent)
+/** The desktop (Windows) app: notes folder on disk, native handwriting engine, self-updates. */
+export const isDesktop = () => isTauri() && !/Android|iPhone|iPad/i.test(navigator.userAgent)
 
 const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 
