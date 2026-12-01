@@ -1,11 +1,11 @@
 import type { Editor } from '@tiptap/react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { newCanvasId } from './editor/canvasBlock'
 import { NoteEditor } from './editor/NoteEditor'
 import { handleInkKeys } from './ink/input'
 import { InkOverlay } from './ink/InkOverlay'
 import { redo, undo } from './ink/undo'
-import { setPageZoom } from './ink/zoom'
+import { usePageZoom } from './ui/usePageZoom'
 import { activeTool, useSettings } from './lib/settings'
 import { InkToolbar } from './ui/InkToolbar'
 import { NoteMenu } from './ui/NoteMenu'
@@ -54,25 +54,6 @@ function writeLastNote(id: string) {
   }
 }
 
-/** Scales the fixed-width page down when the window is narrower than it. */
-function usePageZoom() {
-  const scrollerRef = useRef<HTMLDivElement>(null)
-  const [zoom, setZoom] = useState(1)
-  useLayoutEffect(() => {
-    const el = scrollerRef.current
-    if (!el) return
-    const update = () => {
-      const available = el.clientWidth - 32
-      setZoom(Math.min(1, Math.max(0.35, available / PAGE_WIDTH)))
-    }
-    update()
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return { scrollerRef, zoom }
-}
-
 export default function App() {
   const notes = useNotes()
   const settings = useSettings()
@@ -82,7 +63,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [publishOpen, setPublishOpen] = useState(false)
   const [editor, setEditor] = useState<Editor | null>(null)
-  const { scrollerRef, zoom } = usePageZoom()
+  const { scrollerRef, zoom, userZoom, resetZoom } = usePageZoom(PAGE_WIDTH)
   const pageRef = useRef<HTMLDivElement>(null)
   const ydoc = useNoteDoc(activeId)
   const activeMeta = notes.find((n) => n.id === activeId)
@@ -125,7 +106,6 @@ export default function App() {
     }
   }
 
-  useEffect(() => setPageZoom(zoom), [zoom])
 
   // Keep a valid note selected.
   useEffect(() => {
@@ -242,6 +222,11 @@ export default function App() {
               onShare={VIEWER ? undefined : () => setShareOpen(true)}
             />
           </div>
+          {Math.abs(userZoom - 1) > 0.01 && (
+            <button className="zoom-pill" title="Back to 100% (Ctrl+0)" onClick={resetZoom}>
+              {Math.round(userZoom * 100)}%
+            </button>
+          )}
           <div className="scroller" ref={scrollerRef}>
             <div className={pageClass} ref={pageRef} style={{ width: PAGE_WIDTH, zoom }}>
               {activeId && ydoc && liveReady ? (

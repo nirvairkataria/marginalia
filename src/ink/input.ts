@@ -1,3 +1,4 @@
+import { isDesktop } from '../lib/library/backends'
 import { activeTool, getSettings, updateSettings, type PenButtonAction } from '../lib/settings'
 import { setPasteSurfaceResolver } from './clipboard'
 import { clearAllSelections, deleteSelection, duplicateSelection, selectionSurface, setDropTargetResolver, type InkSurface } from './surface'
@@ -124,7 +125,7 @@ function toolFor(e: PointerEvent): ToolPreset | null {
 
 export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface | null): () => void {
   pageSurfaces.push(pageSurface)
-  let active: { id: number; surface: InkSurface } | null = null
+  let active: { id: number; surface: InkSurface; hardware: boolean; pen: boolean } | null = null
   let lastPen = 0
   let suppressClick = false
   let penNearTimer = 0
@@ -135,6 +136,13 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     // leave touch-action alone so Windows handwriting-to-text still works.
     if (!toolFor(e)) return
     lastPen = performance.now()
+    /*
+     * Windows app: touch-action stops the pen panning the page (and Windows
+     * handwriting). Not on tablets: there it would also stop the next finger
+     * drag from scrolling for as long as the pen hovers nearby; the pen's own
+     * touch is kept from scrolling in onTouchStart instead.
+     */
+    if (!isDesktop()) return
     page.classList.add('pen-near')
     window.clearTimeout(penNearTimer)
     penNearTimer = window.setTimeout(() => page.classList.remove('pen-near'), 1200)
@@ -193,7 +201,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
       }
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return
-    if (sideButton(e)) lastSideButton = performance.now()
+    if (sideButton(e) || isEraserEnd(e)) lastSideButton = performance.now()
     let tool = toolFor(e)
     // Pen tip on a lasso selection drags it even with the text tool selected
     // (e.g. after lassoing with the side button while the pen writes text).
@@ -215,7 +223,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     } catch {
       /* synthetic or already-released pointer */
     }
-    active = { id: e.pointerId, surface }
+    active = { id: e.pointerId, surface, hardware, pen: e.pointerType === 'pen' }
     suppressClick = true
     surface.begin(e, tool)
   }
@@ -226,6 +234,22 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     if (e.pointerType === 'pen') penNear(e)
     if (active && e.pointerId === active.id) {
       e.preventDefault()
+      /*
+       * Some pens only report their button once the tip is down and moving (e.g. the
+       * S Pen's button in Chrome on Android arrives as the eraser signal mid-stroke,
+       * and on some tablets the button is pressed just after touching). Switch the
+       * stroke to that button's tool from here on.
+       */
+      if (active.pen && !active.hardware) {
+        const hw = hardwareTool(e)
+        if (hw && hw !== 'passthrough') {
+          if (sideButton(e) || isEraserEnd(e)) lastSideButton = performance.now()
+          active.surface.cancel()
+          active.surface.begin(e, hw)
+          active.hardware = true
+          return
+        }
+      }
       const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
       active.surface.move(events.length ? events : [e])
       return
@@ -270,9 +294,26 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   const onMouseDown = () => {
     suppressClick = false
   }
-  // Windows turns a side-button press into a right-click; don't show a menu when we used it.
+  /*
+   * Tablets (Chrome on Android, Safari on iPad): the pen's contact also arrives as a
+   * touch, which would scroll the page. Cancel just that touch while the pen is
+   * inking; fingers keep scrolling as normal.
+   */
+  const onTouchStart = (e: TouchEvent) => {
+    const s = getSettings()
+    const stylus = [...e.changedTouches].some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus')
+    if (active?.pen || (stylus && !(e.target as HTMLElement).closest?.('[data-ink-ignore]') && (activeTool(s) || s.penInTextMode === 'ink'))) {
+      if (e.cancelable) e.preventDefault()
+    }
+  }
+
+  // Windows turns a side-button press into a right-click (Android: a long press); don't show a menu when we used it.
   const onContextMenu = (e: MouseEvent) => {
-    if (performance.now() - lastSideButton < 1500) e.preventDefault()
+    if (active?.pen || performance.now() - lastSideButton < 1500) e.preventDefault()
+  }
+  // Android starts selecting text when the pen's button is held: not while the pen is inking.
+  const onSelectStart = (e: Event) => {
+    if (active?.pen) e.preventDefault()
   }
 
   page.addEventListener('pointerdown', onDown, true)
@@ -283,7 +324,11 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
   page.addEventListener('click', onClick, true)
   page.addEventListener('mousedown', onMouseDown, true)
   page.addEventListener('contextmenu', onContextMenu, true)
+  page.addEventListener('touchstart', onTouchStart, { capture: true, passive: false })
+  document.addEventListener('selectstart', onSelectStart, true)
   return () => {
+    page.removeEventListener('touchstart', onTouchStart, true)
+    document.removeEventListener('selectstart', onSelectStart, true)
     const i = pageSurfaces.lastIndexOf(pageSurface)
     if (i >= 0) pageSurfaces.splice(i, 1)
     page.removeEventListener('contextmenu', onContextMenu, true)
