@@ -2594,7 +2594,15 @@ dialog.settings::backdrop {
     page-break-after: always;
   }
 
+  /* Page view: a printed page starts where a sheet starts on screen */
+  .print-root .pv-new-page {
+    break-before: page;
+    page-break-before: always;
+    margin-top: 0 !important;
+  }
+
   /* Keep things whole across page breaks */
+  .print-root .math-steps,
   .print-root .math-block,
   .print-root .code-block,
   .print-root .image-block,
@@ -4200,4 +4208,229 @@ button.live-presence:hover {
   font: 13px var(--font-ui);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
   cursor: pointer;
+}
+
+/* ---------- Equation editor: shortcuts menu ---------- */
+.math-toggle.math-shortcuts.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.math-shortcuts-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.math-shortcuts-group {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-faint);
+  margin-top: 4px;
+}
+.math-shortcuts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.math-shortcut {
+  padding: 4px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--menu-bg);
+  color: var(--ink);
+  font: 13px var(--font-ui);
+  cursor: pointer;
+}
+.math-shortcut:hover {
+  border-color: var(--accent);
+}
+.math-shortcut.steps {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.math-shortcut.steps span {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* ---------- Step-by-step maths ---------- */
+.math-steps {
+  position: relative;
+  margin: 0.6em 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.math-steps:hover,
+.math-steps.ProseMirror-selectednode {
+  background: var(--accent-soft);
+}
+.steps-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 14px;
+  row-gap: 8px;
+  align-items: baseline;
+}
+.steps-rel {
+  text-align: right;
+  min-width: 1.2em;
+}
+.steps-eq {
+  overflow-x: auto;
+}
+.steps-note {
+  text-align: right;
+  color: var(--ink-soft);
+}
+.steps-text {
+  grid-column: 1 / -1;
+  padding: 2px 0;
+}
+.steps-placeholder {
+  grid-column: 1 / -1;
+  color: var(--ink-faint);
+  font-style: italic;
+  text-align: center;
+}
+.steps-panel {
+  margin-top: 8px;
+}
+.steps-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.steps-edit-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) minmax(0, 0.7fr) 28px;
+  gap: 6px;
+  align-items: start;
+}
+.steps-edit-row.text {
+  grid-template-columns: minmax(0, 1fr) 28px;
+}
+.steps-input,
+.steps-rel-select {
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px var(--font-mono);
+  min-width: 0;
+}
+.steps-input.note,
+.steps-input.text {
+  font-family: var(--font-ui);
+}
+.steps-input.text {
+  resize: vertical;
+}
+.steps-rel-select {
+  font: 15px var(--font-ui);
+}
+.steps-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.steps-bar .math-hint-text {
+  flex: 1;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.steps-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--menu-bg);
+  color: var(--ink);
+  font: 13px var(--font-ui);
+  cursor: pointer;
+}
+.steps-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.steps-btn.remove {
+  padding: 5px 0;
+  color: var(--ink-faint);
+}
+
+/* ---------- Page view: the note as sheets of paper ---------- */
+.page.page-view {
+  padding-bottom: 72px;
+}
+.pv-spacer {
+  display: block;
+  margin: 0;
+  pointer-events: none;
+}
+.pv-sheets {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+/* The space between two sheets: the desk shows through. */
+.pv-gap {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  background: var(--desk);
+  box-shadow:
+    inset 0 7px 8px -7px rgba(0, 0, 0, 0.28),
+    inset 0 -7px 8px -7px rgba(0, 0, 0, 0.2);
+}
+/* Something taller than a sheet runs across the edge: only mark where it is. */
+.pv-gap.crossed {
+  background: none;
+  box-shadow: none;
+  border-top: 1.5px dashed var(--rule);
+  height: 0 !important;
+  margin-top: 14px;
+}
+.pv-label {
+  position: absolute;
+  right: 22px;
+  font: 11px var(--font-ui);
+  color: var(--ink-faint);
+  letter-spacing: 0.02em;
+}
+.page.page-view .page-break {
+  visibility: hidden;
+}
+.note-menu-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 4px;
+}
+.note-menu-pages .seg {
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.note-menu-pop .note-menu-pages .seg button {
+  display: inline-flex;
+  flex-direction: row;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
 }

@@ -8,6 +8,7 @@ import {
   strokeBox,
   strokeHitsCircle,
   strokeInLasso,
+  strokeMostlyIn,
   strokePath,
   adaptColor,
   DEFAULT_SENSITIVITY,
@@ -15,7 +16,7 @@ import {
   type DrawView,
 } from './render'
 import { INK_ORIGIN, type Stroke, type ToolPreset } from './types'
-import { isClosedLoop, isScratch, loopPolygon, snapShape } from './gestures'
+import { isClosedLoop, isScratch, loopPolygon, scratchArea, snapShape } from './gestures'
 import { addInkScope, breakUndoGroup, onAfterUndo, syncUndoScope } from './undo'
 
 /**
@@ -347,9 +348,16 @@ export class InkSurface {
     }
     if (g.scratchErase && isScratch(onScreen)) {
       const r = Math.max(3, tool.width / 2 + 2)
+      // Everything in the scratched area goes, not only what the scratch line crosses
+      // (small marks between its zigzags): strokes mostly inside the area it covers.
+      const area = scratchArea(pts, r + 6 / z)
       const ids: string[] = []
       for (const s of this.map.values()) {
         const { dx, dy } = this.offset(s)
+        if (area.length && strokeMostlyIn(s, dx, dy, area, 0.5)) {
+          ids.push(s.id)
+          continue
+        }
         for (let i = 0; i < pts.length; i += 3) {
           if (strokeHitsCircle(s, pts[i] - dx, pts[i + 1] - dy, r)) {
             ids.push(s.id)

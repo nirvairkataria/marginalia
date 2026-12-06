@@ -2,6 +2,7 @@ import { Extension, generateJSON, getSchema, type AnyExtension, type Editor } fr
 import Collaboration from '@tiptap/extension-collaboration'
 import { handleLatexPaste } from './pasteLatex'
 import { PageBreak } from './pageBreak'
+import { PageView } from './pageView'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type { LiveProvider } from '../collab/provider'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -23,6 +24,7 @@ import { ImageBlock } from './imageBlock'
 import { looksLikeMarkdown, markdownToHtml, recoverMathInHtml } from './markdown'
 import { MarkdownBlockShortcuts } from './markdownShortcuts'
 import { BlockMath, InlineMath } from './math'
+import { MathSteps } from './mathSteps'
 import { PdfPage, readPdfPages } from './pdfPage'
 import { SlashCommand } from './slashCommand'
 
@@ -47,7 +49,9 @@ export function contentExtensions(doc: Y.Doc | null): AnyExtension[] {
     CodeBlockCM,
     InlineMath,
     BlockMath,
+    MathSteps,
     CanvasBlock.configure({ doc }),
+    PageView.configure({ doc }),
     GraphBlock,
     ImageBlock.configure({ doc }),
     PdfPage.configure({ doc }),
