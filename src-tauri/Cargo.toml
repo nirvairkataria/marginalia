@@ -32,6 +32,11 @@ tauri-plugin-persisted-scope = "2"
 # Release builds download the official ONNX Runtime binaries at build time;
 # `--no-default-features --features hwmath-dynamic` loads an existing library
 # instead (set ORT_DYLIB_PATH), e.g. for testing where the download isn't reachable.
+# Decoding the pieces of model files / handwriting images the web view sends as text
+# (Android's web view can't send raw bytes to the app).
+[target.'cfg(not(target_os = "ios"))'.dependencies.base64]
+version = "0.21"
+
 [target.'cfg(not(target_os = "ios"))'.dependencies.ort]
 version = "=2.0.0-rc.13"
 default-features = false
