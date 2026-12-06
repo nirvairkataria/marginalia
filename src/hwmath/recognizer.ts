@@ -191,10 +191,11 @@ export function downloadModel(): Promise<void> {
         }
         await cache.put(url, new Response(new Blob(chunks as BlobPart[]), { headers: { 'Content-Type': 'application/octet-stream' } }))
       }
+      // The other variants' networks aren't needed any more (e.g. the graphics-chip one,
+      // downloaded in the tablet's browser before the app ran the engine natively).
+      const keep = new Set(modelFiles(variant).map((f) => f.path))
+      for (const v of VARIANTS) for (const f of modelFiles(v)) if (!keep.has(f.path) || (NATIVE && isNet(f.path))) await cache.delete(fileUrl(base, f.path))
       if (!NATIVE) {
-        // The other variants' networks aren't needed any more (e.g. after upgrading to the graphics-chip one).
-        const keep = new Set(modelFiles(variant).map((f) => f.path))
-        for (const v of VARIANTS) for (const f of modelFiles(v)) if (!keep.has(f.path)) await cache.delete(fileUrl(base, f.path))
         // The engine itself, so it also works offline (the app's offline cache keeps it).
         const runtime = variant === 'int8' ? ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'] : ['ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.asyncify.wasm']
         await Promise.all(runtime.map((f) => fetch(wasmBase() + f).catch(() => null)))
