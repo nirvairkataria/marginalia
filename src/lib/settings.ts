@@ -48,6 +48,8 @@ export interface Settings {
   mathInput: 'latex' | 'visual'
   /** How page breaks show in the note: the "page break" line, a plain rule, or hidden. */
   showPageBreaks: 'on' | 'rule' | 'off'
+  /** Show the note as sheets of paper ('off': one long page). */
+  pageView: 'off' | 'letter' | 'legal' | 'a4' | 'a5' | 'tabloid'
   /** Pasting text with LaTeX in it: ask, or always paste as equations / as plain text. */
   pasteLatex: 'ask' | 'latex' | 'text'
   /**
@@ -104,6 +106,7 @@ const DEFAULTS: Settings = {
   mathInput: 'latex',
   pasteLatex: 'ask',
   showPageBreaks: 'on',
+  pageView: 'off',
   penInTextMode: 'write',
   touchDraws: false,
   adaptInkToDark: true,

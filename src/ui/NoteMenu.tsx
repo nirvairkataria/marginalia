@@ -3,11 +3,15 @@ import { useEffect, useRef, useState } from 'react'
 import type * as Y from 'yjs'
 import { exportMarkdown } from '../export/markdown'
 import { printNote } from '../export/print'
+import { PAPERS } from '../editor/pageView'
+import { updateSettings, useSettings } from '../lib/settings'
 
 /** The ⋯ menu at the top right of a note: export (and later, publish). */
 export function NoteMenu({ editor, doc, title, pageRef, onPublish, onShare }: { editor: Editor | null; doc: Y.Doc | null; title: string; pageRef: React.RefObject<HTMLDivElement | null>; onPublish?: () => void; onShare?: () => void }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const settings = useSettings()
+  const pageView = settings.pageView ?? 'off'
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -62,9 +66,20 @@ export function NoteMenu({ editor, doc, title, pageRef, onPublish, onShare }: { 
               <small>Share this note as a web page (free hosting)</small>
             </button>
           )}
+          <div className="note-menu-pages" role="group" aria-label="Page view">
+            <strong>Page view</strong>
+            <small>See the note as sheets of paper, as it prints</small>
+            <div className="seg">
+              {(['off', ...Object.keys(PAPERS)] as (typeof pageView)[]).map((p) => (
+                <button key={p} className={p === pageView ? 'active' : ''} aria-pressed={p === pageView} onClick={() => updateSettings({ pageView: p })}>
+                  {p === 'off' ? 'Off' : PAPERS[p as keyof typeof PAPERS].label}
+                </button>
+              ))}
+            </div>
+          </div>
           <button role="menuitem" onClick={() => run('PDF export', () => printNote(pageRef.current!, doc!))}>
             <strong>Export PDF…</strong>
-            <small>Letter pages, ink included (choose “Save as PDF”)</small>
+            <small>{pageView === 'off' ? 'Letter pages' : `${PAPERS[pageView].label} pages, as in page view`}, ink included (choose “Save as PDF”)</small>
           </button>
           <button role="menuitem" onClick={() => run('Markdown export', () => exportMarkdown(editor!, doc!, title))}>
             <strong>Export Markdown…</strong>

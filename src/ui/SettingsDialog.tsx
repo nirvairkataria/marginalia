@@ -180,6 +180,22 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             <span>Show page breaks</span>
             <Choice name="showPageBreaks" value={s.showPageBreaks ?? 'on'} options={[{ value: 'on', label: 'On' }, { value: 'rule', label: 'As horizontal rule' }, { value: 'off', label: 'Off' }]} />
           </div>
+          <div className="setting-row">
+            <span>Page view</span>
+            <Choice
+              name="pageView"
+              value={s.pageView ?? 'off'}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'letter', label: 'Letter' },
+                { value: 'legal', label: 'Legal' },
+                { value: 'a4', label: 'A4' },
+                { value: 'a5', label: 'A5' },
+                { value: 'tabloid', label: 'Tabloid' },
+              ]}
+            />
+          </div>
+          <p className="setting-hint">Shows the note as sheets of paper, the way it prints: blocks and their ink move whole to the next sheet instead of being cut at a page edge.</p>
           <Toggle name="adaptInkToDark" label="Adapt ink to dark mode" hint="Dark ink is shown light on dark paper. Your strokes keep their real colours." />
         </section>
 

@@ -4,6 +4,8 @@ import { renderAllPdfPagesForPrint } from '../editor/pdfPage'
 import { strokeAlpha, strokeSvgPath } from '../ink/render'
 import type { Stroke } from '../ink/types'
 import { getPageZoom } from '../ink/zoom'
+import { PAPERS } from '../editor/pageView'
+import { getSettings } from '../lib/settings'
 
 /**
  * Export the open note as a PDF via the system print dialog ("Save as PDF").
@@ -52,6 +54,12 @@ export async function snapshotPage(page: HTMLElement, doc: Y.Doc): Promise<HTMLE
   clone.style.zoom = '1'
   clone.querySelectorAll(':scope > .ink-layer, .canvas-controls, .canvas-resize, .graph-corner, .graph-resize, .math-panel, .code-run, .code-lang, .slash-menu-host').forEach((e) => e.remove())
   clone.querySelectorAll('[contenteditable]').forEach((e) => e.removeAttribute('contenteditable'))
+  // Page view: the sheets drawn behind the note go; where a sheet starts, a printed page starts.
+  clone.querySelectorAll('.pv-sheets').forEach((e) => e.remove())
+  clone.querySelectorAll('.pv-spacer').forEach((e) => {
+    e.nextElementSibling?.classList.add('pv-new-page')
+    e.remove()
+  })
 
   // Equation fields (graph rows) keep their content in shadow DOM, which doesn't clone: typeset them.
   const liveFields = page.querySelectorAll('math-field')
@@ -113,6 +121,16 @@ export async function printNote(page: HTMLElement, doc: Y.Doc): Promise<void> {
   root.className = 'print-root'
   root.appendChild(clone)
   document.body.appendChild(root)
+  // Page view on: print on that paper, with the same margins as its sheets (0.75in at
+  // Letter width, scaled with the paper so the printed pages match the sheets on screen).
+  const paper = getSettings().pageView
+  const pageStyle = document.createElement('style')
+  if (paper && paper !== 'off') {
+    const p = PAPERS[paper]
+    const margin = (0.75 * p.w) / 8.5
+    pageStyle.textContent = `@media print { @page { size: ${p.w}in ${p.h}in; margin: ${margin.toFixed(3)}in 0; } }`
+    document.head.appendChild(pageStyle)
+  }
   const html = document.documentElement
   const theme = html.getAttribute('data-theme')
   html.setAttribute('data-theme', 'light')
@@ -123,6 +141,7 @@ export async function printNote(page: HTMLElement, doc: Y.Doc): Promise<void> {
     if (cleaned) return
     cleaned = true
     root.remove()
+    pageStyle.remove()
     html.classList.remove('printing')
     if (theme === null) html.removeAttribute('data-theme')
     else html.setAttribute('data-theme', theme)
