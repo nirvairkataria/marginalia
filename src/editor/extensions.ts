@@ -3,6 +3,7 @@ import Collaboration from '@tiptap/extension-collaboration'
 import { handleLatexPaste } from './pasteLatex'
 import { PageBreak } from './pageBreak'
 import { PageView } from './pageView'
+import { Sections } from './sections'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type { LiveProvider } from '../collab/provider'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -52,6 +53,7 @@ export function contentExtensions(doc: Y.Doc | null): AnyExtension[] {
     MathSteps,
     CanvasBlock.configure({ doc }),
     PageView.configure({ doc }),
+    Sections.configure({ doc }),
     GraphBlock,
     ImageBlock.configure({ doc }),
     PdfPage.configure({ doc }),

@@ -55,7 +55,11 @@ function inline(nodes: JSONContent[] | undefined): string {
       if (has('strike')) t = `~~${t}~~`
       if (has('underline')) t = `<u>${t}</u>`
       const link = marks.find((m) => m.type === 'link')
-      if (link) t = `[${t}](${link.attrs?.href ?? ''})`
+      if (link) {
+        const href: string = link.attrs?.href ?? ''
+        // Links to sections point at the heading's Markdown anchor.
+        t = `[${t}](${href.startsWith('#section-') ? `#${sectionSlugs.get(href.slice(9)) ?? ''}` : href})`
+      }
       return t
     })
     .join('')
@@ -164,8 +168,25 @@ async function block(n: JSONContent, ctx: Ctx): Promise<string> {
   }
 }
 
+/** Heading block id → its Markdown anchor (GitHub style), for links to sections. */
+let sectionSlugs = new Map<string, string>()
+function headingSlugs(nodes: JSONContent[]): Map<string, string> {
+  const out = new Map<string, string>()
+  const used = new Map<string, number>()
+  const text = (n: JSONContent): string => (n.text ?? '') + (n.content ?? []).map(text).join('')
+  for (const n of nodes) {
+    if (n.type !== 'heading' || !n.attrs?.bid) continue
+    const base = text(n).toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-')
+    const k = used.get(base) ?? 0
+    used.set(base, k + 1)
+    out.set(n.attrs.bid as string, k ? `${base}-${k}` : base)
+  }
+  return out
+}
+
 export async function noteToMarkdown(editor: Editor, doc: Y.Doc): Promise<{ markdown: string; files: Record<string, Uint8Array> }> {
   const ctx: Ctx = { doc, editor, files: {}, n: {} }
+  sectionSlugs = headingSlugs(editor.getJSON().content ?? [])
   const parts: string[] = []
   for (const n of editor.getJSON().content ?? []) {
     const md = await block(n, ctx)
