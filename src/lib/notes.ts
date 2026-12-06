@@ -26,7 +26,7 @@ export interface NoteMeta {
   /** Plain text of the note (truncated), for search. */
   text?: string
   /** Set on the welcome note until its starter content has been inserted. */
-  seed?: 'welcome' | 'viewer'
+  seed?: 'welcome' | 'viewer' | `template:${string}`
   /** Created by the app and not edited yet (an untouched welcome note). */
   pristine?: boolean
   /** Published to the website: its address under notes/ and when it was last published. */

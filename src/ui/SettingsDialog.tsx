@@ -8,6 +8,7 @@ import { VIEWER } from '../lib/mode'
 import { HandwritingSetting } from '../hwmath/HandwritingSetting'
 import { PenTest } from './PenTest'
 import { AboutSection } from './Updates'
+import { BackupSection } from './BackupSection'
 import { updateSettings, useSettings, type PenButtonAction, type Settings } from '../lib/settings'
 
 function Choice<K extends keyof Settings>({ name, value, options }: { name: K; value: Settings[K]; options: { value: Settings[K]; label: string }[] }) {
@@ -270,6 +271,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             </p>
           </section>
         )}
+        {!VIEWER && <BackupSection />}
         <AboutSection />
       </div>
     </dialog>

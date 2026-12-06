@@ -4555,3 +4555,63 @@ button.live-presence:hover {
   border-top: 1px solid var(--rule);
   border-radius: 0;
 }
+
+/* ---------- New note from a template ---------- */
+.new-note-group {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.new-note-group .new-note {
+  flex: 1;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.new-note-more {
+  border: 1px solid var(--rule);
+  border-left: 0;
+  border-radius: 0 9px 9px 0;
+  background: var(--menu-bg);
+  color: var(--ink-soft);
+  padding: 0 8px;
+  cursor: pointer;
+}
+.new-note-more:hover,
+.new-note-more.active {
+  color: var(--accent);
+}
+.template-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 50;
+  width: 270px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+}
+.template-menu button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--ink);
+  font: 13px var(--font-ui);
+  cursor: pointer;
+}
+.template-menu button small {
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+.template-menu button:hover {
+  background: var(--accent-soft);
+}
