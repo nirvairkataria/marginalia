@@ -2,7 +2,7 @@ import katex from 'katex'
 import { useSyncExternalStore } from 'react'
 import { CACHE_NAME, fileUrl, MODEL_FILES, modelBase, modelBytes, modelFiles, VARIANTS, type Variant } from './model'
 import { NATIVE, nativeHasFiles, nativeRecognize, nativeRemove, nativeSave } from './native'
-import { strokesToTensorData, type Stroke } from './render'
+import { strokesToGray, type Stroke } from './render'
 import { cleanLatex, LatexTokenizer, sameReading, type TokenizerData } from './tokenizer'
 
 /**
@@ -540,7 +540,7 @@ async function recognizeNative(strokes: Stroke[], mode: 'quick' | 'best'): Promi
     engineChanged()
   }
   try {
-    const r = await nativeRecognize(strokesToTensorData(strokes), mode === 'best' ? 'beam' : 'greedy', 5)
+    const r = await nativeRecognize(strokesToGray(strokes), mode === 'best' ? 'beam' : 'greedy', 5)
     nativeStarted = true
     engine.stage = ''
     engine.threads = r.threads

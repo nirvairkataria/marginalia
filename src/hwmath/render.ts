@@ -56,17 +56,24 @@ export function drawStrokes(ctx: Ctx, strokes: Stroke[], size = SIZE, line = LIN
   }
 }
 
-/** Model input: 1 x 1 x 448 x 448 float32, normalised. */
-export function strokesToTensorData(strokes: Stroke[]): Float32Array {
+/** The strokes as the model sees them: 448 x 448, 8-bit grey (black ink on white). */
+export function strokesToGray(strokes: Stroke[]): Uint8Array {
   const canvas = new OffscreenCanvas(SIZE, SIZE)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   drawStrokes(ctx, strokes)
   const rgba = ctx.getImageData(0, 0, SIZE, SIZE).data
-  const out = new Float32Array(SIZE * SIZE)
+  const out = new Uint8Array(SIZE * SIZE)
   for (let i = 0; i < out.length; i++) {
     // Greyscale as PIL does (ITU-R 601-2 luma); the image is black and white anyway.
-    const g = (rgba[i * 4] * 299 + rgba[i * 4 + 1] * 587 + rgba[i * 4 + 2] * 114) / 1000
-    out[i] = (g / 255 - MEAN) / STD
+    out[i] = Math.round((rgba[i * 4] * 299 + rgba[i * 4 + 1] * 587 + rgba[i * 4 + 2] * 114) / 1000)
   }
+  return out
+}
+
+/** Model input: 1 x 1 x 448 x 448 float32, normalised. */
+export function strokesToTensorData(strokes: Stroke[]): Float32Array {
+  const grey = strokesToGray(strokes)
+  const out = new Float32Array(grey.length)
+  for (let i = 0; i < grey.length; i++) out[i] = (grey[i] / 255 - MEAN) / STD
   return out
 }

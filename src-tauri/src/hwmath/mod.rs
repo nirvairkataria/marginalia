@@ -31,21 +31,32 @@ pub fn hwmath_native_status<Rt: tauri::Runtime>(app: tauri::AppHandle<Rt>) -> R<
     Ok(serde_json::json!({ "available": true, "files": present }))
 }
 
-/// Save a model file in pieces (raw request body): headers x-file (name), x-offset (0 starts
-/// the file afresh) and x-last ("1" on the final piece, which moves the finished file into place).
+/// Save a model file in pieces: x-file (name), x-offset (0 starts the file afresh) and
+/// x-last ("1" on the final piece, which moves the finished file into place).
+/// Desktop: raw request body with those as headers. Android (its web view can't send raw
+/// bytes): JSON { file, offset, last, data } with the piece in base64.
 #[tauri::command]
 pub fn hwmath_save_file<Rt: tauri::Runtime>(app: tauri::AppHandle<Rt>, request: tauri::ipc::Request<'_>) -> R<()> {
+    use base64::Engine as _;
     use std::io::Write;
     let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(|v| v.to_string());
-    let name = header("x-file").ok_or("missing file name")?;
+    let (name, offset, last, bytes): (String, u64, bool, std::borrow::Cow<'_, [u8]>) = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => (
+            header("x-file").ok_or("missing file name")?,
+            header("x-offset").and_then(|v| v.parse().ok()).unwrap_or(0),
+            header("x-last").as_deref() == Some("1"),
+            std::borrow::Cow::Borrowed(bytes.as_slice()),
+        ),
+        tauri::ipc::InvokeBody::Json(v) => (
+            v["file"].as_str().ok_or("missing file name")?.to_string(),
+            v["offset"].as_u64().unwrap_or(0),
+            v["last"].as_bool().unwrap_or(false),
+            std::borrow::Cow::Owned(base64::engine::general_purpose::STANDARD.decode(v["data"].as_str().ok_or("missing data")?).map_err(e)?),
+        ),
+    };
     if !FILES.contains(&name.as_str()) {
         return Err(format!("unexpected file {name}"));
     }
-    let offset: u64 = header("x-offset").and_then(|v| v.parse().ok()).unwrap_or(0);
-    let last = header("x-last").as_deref() == Some("1");
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected raw bytes".into());
-    };
     let dir = model_dir(&app)?;
     let tmp = dir.join(format!("{name}.part"));
     let mut f = if offset == 0 {
@@ -57,7 +68,7 @@ pub fn hwmath_save_file<Rt: tauri::Runtime>(app: tauri::AppHandle<Rt>, request: 
         }
         f
     };
-    f.write_all(bytes).map_err(e)?;
+    f.write_all(&bytes).map_err(e)?;
     drop(f);
     if last {
         std::fs::rename(&tmp, dir.join(&name)).map_err(e)?;
@@ -75,16 +86,19 @@ pub fn hwmath_remove<Rt: tauri::Runtime>(app: tauri::AppHandle<Rt>, state: tauri
     Ok(())
 }
 
-/// Recognise: raw body = 448 x 448 little-endian f32 pixels (normalised).
-/// Header x-mode: "greedy" (one reading) or "beam" (x-k readings, best first).
+/// Recognise handwriting: JSON { gray, mode, k }: the 448 x 448 picture of the strokes,
+/// 8-bit grey (black ink on white), in base64; mode "greedy" (one reading) or "beam" (k
+/// readings, best first).
 #[tauri::command]
-pub async fn hwmath_recognize<Rt: tauri::Runtime>(app: tauri::AppHandle<Rt>, request: tauri::ipc::Request<'_>) -> R<serde_json::Value> {
-    let mode = request.headers().get("x-mode").and_then(|v| v.to_str().ok()).unwrap_or("greedy").to_string();
-    let k: usize = request.headers().get("x-k").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(3);
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected raw pixel bytes".into());
-    };
-    let pixels: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+pub async fn hwmath_recognize<Rt: tauri::Runtime>(app: tauri::AppHandle<Rt>, gray: String, mode: String, k: Option<usize>) -> R<serde_json::Value> {
+    use base64::Engine as _;
+    let k = k.unwrap_or(3).clamp(1, 8);
+    let grey = base64::engine::general_purpose::STANDARD.decode(gray).map_err(e)?;
+    if grey.len() != engine::SIZE * engine::SIZE {
+        return Err(format!("expected a {0} x {0} picture", engine::SIZE));
+    }
+    // The model's input normalisation.
+    let pixels: Vec<f32> = grey.iter().map(|&v| (v as f32 / 255.0 - 0.9545467) / 0.15394445).collect();
     let dir = model_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;

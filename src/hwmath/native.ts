@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { isTauri } from '../lib/library/backends'
+import { isAndroidApp, isTauri } from '../lib/library/backends'
 
 /**
  * The desktop and Android apps run the recogniser natively (ONNX Runtime in the app
@@ -33,7 +33,20 @@ export async function nativeHasFiles(): Promise<boolean> {
   return s.files
 }
 
-const CHUNK = 16 * 1024 * 1024
+/** Bytes -> base64 (for the Android app, whose web view can only send text to the app). */
+function toBase64(bytes: Uint8Array): string {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+/*
+ * Pieces of a model file sent to the app. The desktop app takes raw bytes (16 MB
+ * pieces); Android's web view can't send raw bytes to the app (it would turn them
+ * into a huge list of numbers), so there they go as base64 text, in 2 MB pieces.
+ */
+const TEXT_IPC = isAndroidApp()
+const CHUNK = TEXT_IPC ? 2 * 1024 * 1024 : 16 * 1024 * 1024
 
 /**
  * Stream one model file into the app's data folder, in pieces (so a 230 MB
@@ -52,7 +65,8 @@ export async function nativeSave(path: string, body: ReadableStream<Uint8Array>,
       buf.set(p, o)
       o += p.length
     }
-    await call('hwmath_save_file', buf, { headers: { 'x-file': name, 'x-offset': String(offset), 'x-last': last ? '1' : '0' } })
+    if (TEXT_IPC) await call('hwmath_save_file', { file: name, offset, last, data: toBase64(buf) })
+    else await call('hwmath_save_file', buf, { headers: { 'x-file': name, 'x-offset': String(offset), 'x-last': last ? '1' : '0' } })
     offset += size
     parts = []
     size = 0
@@ -70,8 +84,7 @@ export async function nativeSave(path: string, body: ReadableStream<Uint8Array>,
 
 export const nativeRemove = () => call('hwmath_remove')
 
-/** pixels: the model's normalised 448 x 448 input. mode 'greedy' = one reading; 'beam' = up to k, best first. */
-export function nativeRecognize(pixels: Float32Array, mode: 'greedy' | 'beam', k = 5): Promise<NativeResult> {
-  const bytes = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength)
-  return call<NativeResult>('hwmath_recognize', bytes, { headers: { 'x-mode': mode, 'x-k': String(k) } })
+/** gray: the 448 x 448 grey picture of the strokes. mode 'greedy' = one reading; 'beam' = up to k, best first. */
+export function nativeRecognize(gray: Uint8Array, mode: 'greedy' | 'beam', k = 5): Promise<NativeResult> {
+  return call<NativeResult>('hwmath_recognize', { gray: toBase64(gray), mode, k })
 }
