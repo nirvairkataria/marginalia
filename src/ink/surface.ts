@@ -33,6 +33,8 @@ export interface AnchorProvider {
   find(y: number): { anchor: string; top: number } | null
   /** Re-measure block positions (after layout changes). */
   refresh(): void
+  /** The anchor block is hidden (its section is folded): its ink isn't shown. */
+  hidden?(anchor: string): boolean
 }
 
 export interface SurfaceOptions {
@@ -197,7 +199,7 @@ export class InkSurface {
   }
 
   private sorted(): Stroke[] {
-    return [...this.map.values()].sort((a, b) => a.z - b.z)
+    return this.shownStrokes().sort((a, b) => a.z - b.z)
   }
 
   private view(): DrawView {
@@ -352,7 +354,7 @@ export class InkSurface {
       // (small marks between its zigzags): strokes mostly inside the area it covers.
       const area = scratchArea(pts, r + 6 / z)
       const ids: string[] = []
-      for (const s of this.map.values()) {
+      for (const s of this.shownStrokes()) {
         const { dx, dy } = this.offset(s)
         if (area.length && strokeMostlyIn(s, dx, dy, area, 0.5)) {
           ids.push(s.id)
@@ -370,13 +372,20 @@ export class InkSurface {
     if (g.circleSelect && isClosedLoop(onScreen)) {
       const poly = loopPolygon(pts)
       const ids: string[] = []
-      for (const s of this.map.values()) {
+      for (const s of this.shownStrokes()) {
         const { dx, dy } = this.offset(s)
         if (strokeInLasso(s, dx, dy, poly)) ids.push(s.id)
       }
       if (ids.length) return { type: 'select', ids }
     }
     return null
+  }
+
+  /** Strokes not hidden with a folded section (only these are drawn, erased or selected). */
+  private shownStrokes(): Stroke[] {
+    const hidden = this.opts.anchors?.hidden
+    const all = [...this.map.values()]
+    return hidden ? all.filter((s) => !s.anchor || !hidden.call(this.opts.anchors, s.anchor)) : all
   }
 
   private newId() {
@@ -566,7 +575,7 @@ export class InkSurface {
         const c = this.toClient(m.poly[0], m.poly[1])
         lassoTap(this, c.x, c.y)
       } else if (m.poly.length >= 6) {
-        for (const s of this.map.values()) {
+        for (const s of this.shownStrokes()) {
           const { dx, dy } = this.offset(s)
           if (strokeInLasso(s, dx, dy, m.poly)) this.selection.add(s.id)
         }
@@ -612,7 +621,7 @@ export class InkSurface {
     for (let i = 0; i <= steps; i++) samples.push([x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps])
 
     this.tx(() => {
-      for (const s of [...this.map.values()]) {
+      for (const s of [...this.shownStrokes()]) {
         const { dx, dy } = this.offset(s)
         if (tool.eraserMode === 'stroke') {
           if (samples.some(([sx, sy]) => strokeHitsCircle(s, sx - dx, sy - dy, r))) this.map.delete(s.id)

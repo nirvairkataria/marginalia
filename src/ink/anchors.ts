@@ -4,6 +4,8 @@ import type { AnchorProvider } from './surface'
 export class PageAnchors implements AnchorProvider {
   private tops = new Map<string, number>()
   private blocks: { bid: string; top: number; bottom: number }[] = []
+  /** Blocks not shown (in a folded section) */
+  private hiddenBids = new Set<string>()
   private page: HTMLElement
   private zoom: () => number
   private dirty = true
@@ -23,16 +25,25 @@ export class PageAnchors implements AnchorProvider {
     const z = this.zoom()
     this.tops.clear()
     this.blocks = []
+    this.hiddenBids.clear()
     // Document order: parents come before their children.
     for (const el of this.page.querySelectorAll<HTMLElement>('.ProseMirror [data-bid]')) {
       const bid = el.dataset.bid
       if (!bid || this.tops.has(bid)) continue
       const r = el.getBoundingClientRect()
-      if (r.height === 0 && r.width === 0) continue
+      if (r.height === 0 && r.width === 0) {
+        if (el.closest('.pm-folded')) this.hiddenBids.add(bid)
+        continue
+      }
       const top = (r.top - pageTop) / z
       this.tops.set(bid, top)
       this.blocks.push({ bid, top, bottom: top + r.height / z })
     }
+  }
+
+  hidden(anchor: string) {
+    if (this.dirty) this.refresh()
+    return this.hiddenBids.has(anchor)
   }
 
   top(anchor: string) {

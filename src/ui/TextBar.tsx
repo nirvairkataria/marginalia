@@ -2,6 +2,7 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useRef, useState } from 'react'
 import { hexToRgba } from '../ink/smartHighlight'
 import { ColorPalette } from './ColorPalette'
+import { SECTION_PREFIX, sectionsOf } from '../editor/sections'
 
 /**
  * Text formatting bar, shown with the text tool: font, size, bold / italic /
@@ -55,13 +56,14 @@ export function TextBar({ editor, position }: { editor: Editor; position: string
         italic: e.isActive('italic'),
         underline: e.isActive('underline'),
         strike: e.isActive('strike'),
+        link: (e.getAttributes('link') as { href?: string }).href ?? '',
         editable: e.isEditable,
       }
     },
   })
-  const [open, setOpenState] = useState<'color' | 'highlight' | null>(null)
+  const [open, setOpenState] = useState<'color' | 'highlight' | 'section' | null>(null)
   const [popLeft, setPopLeft] = useState(0)
-  const setOpen = (which: 'color' | 'highlight' | null, from?: HTMLElement) => {
+  const setOpen = (which: 'color' | 'highlight' | 'section' | null, from?: HTMLElement) => {
     if (which && from && rootRef.current) {
       const r = from.getBoundingClientRect()
       setPopLeft(r.left + r.width / 2 - rootRef.current.getBoundingClientRect().left)
@@ -176,6 +178,15 @@ export function TextBar({ editor, position }: { editor: Editor; position: string
             <span className="tx-bar" style={{ background: s.highlight || 'transparent', outline: s.highlight ? 'none' : '1px dashed var(--rule)' }} />
           </button>
         </div>
+        <button
+          className={`tb-btn tx-btn${open === 'section' || s.link.startsWith(SECTION_PREFIX) ? ' active' : ''}`}
+          title="Link to a section: the text jumps to that heading when clicked"
+          aria-haspopup="true"
+          onMouseDown={noSteal}
+          onClick={(e) => setOpen(open === 'section' ? null : 'section', e.currentTarget)}
+        >
+          §
+        </button>
         <button className="tb-btn tx-btn" title="Clear formatting" onMouseDown={noSteal} onClick={() => chain().unsetAllMarks().run()}>
           <svg viewBox="0 0 20 20" aria-hidden className="tx-marker">
             <path d="M5 5h10M10 5l-2 10M4 16l12-12" />
@@ -193,6 +204,40 @@ export function TextBar({ editor, position }: { editor: Editor; position: string
                 onClear={() => (chain().unsetColor().run(), setOpen(null))}
                 onPick={(c) => chain().setColor(c).run()}
               />
+            </div>
+          )}
+          {open === 'section' && (
+            <div className="tx-pop tx-sections">
+              <strong>Link to a section</strong>
+              <small>{editor.state.selection.empty ? 'Inserts the heading’s name, linked to it' : 'Links the selected text to the heading'}</small>
+              {(() => {
+                const sections = sectionsOf(editor.state.doc).filter((x) => x.bid && x.node.textContent.trim())
+                if (!sections.length) return <p className="tx-none">Add a heading first (type ## and a title).</p>
+                return sections.map((x) => (
+                  <button
+                    key={x.bid}
+                    className={`tx-section l${x.level}${s.link === SECTION_PREFIX + x.bid ? ' active' : ''}`}
+                    onMouseDown={noSteal}
+                    onClick={() => {
+                      const href = SECTION_PREFIX + x.bid
+                      if (editor.state.selection.empty) {
+                        chain()
+                          .insertContent({ type: 'text', text: x.node.textContent.trim(), marks: [{ type: 'link', attrs: { href } }] })
+                          .unsetMark('link')
+                          .run()
+                      } else chain().extendMarkRange('link').setLink({ href }).run()
+                      setOpen(null)
+                    }}
+                  >
+                    {x.node.textContent.trim()}
+                  </button>
+                ))
+              })()}
+              {s.link && (
+                <button className="tx-section unlink" onMouseDown={noSteal} onClick={() => (chain().extendMarkRange('link').unsetLink().run(), setOpen(null))}>
+                  Remove link
+                </button>
+              )}
             </div>
           )}
           {open === 'highlight' && (

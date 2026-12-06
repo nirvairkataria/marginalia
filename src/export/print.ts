@@ -6,6 +6,7 @@ import type { Stroke } from '../ink/types'
 import { getPageZoom } from '../ink/zoom'
 import { PAPERS } from '../editor/pageView'
 import { getSettings } from '../lib/settings'
+import { withAllSections } from '../editor/sections'
 
 /**
  * Export the open note as a PDF via the system print dialog ("Save as PDF").
@@ -41,7 +42,12 @@ function inkSvg(strokes: Stroke[], dx: number, dy: number, width: number): SVGSV
  * A static copy of the page with page ink redrawn inside the blocks it's
  * anchored to. Shared by PDF export and website publishing.
  */
-export async function snapshotPage(page: HTMLElement, doc: Y.Doc): Promise<HTMLElement> {
+export function snapshotPage(page: HTMLElement, doc: Y.Doc): Promise<HTMLElement> {
+  // Folded sections are only hidden on screen: exports include everything.
+  return withAllSections(() => snapshot(page, doc))
+}
+
+async function snapshot(page: HTMLElement, doc: Y.Doc): Promise<HTMLElement> {
   await renderAllPdfPagesForPrint()
   await document.fonts?.ready
 
@@ -55,7 +61,9 @@ export async function snapshotPage(page: HTMLElement, doc: Y.Doc): Promise<HTMLE
   clone.querySelectorAll(':scope > .ink-layer, .canvas-controls, .canvas-resize, .graph-corner, .graph-resize, .math-panel, .code-run, .code-lang, .slash-menu-host').forEach((e) => e.remove())
   clone.querySelectorAll('[contenteditable]').forEach((e) => e.removeAttribute('contenteditable'))
   // Page view: the sheets drawn behind the note go; where a sheet starts, a printed page starts.
-  clone.querySelectorAll('.pv-sheets').forEach((e) => e.remove())
+  clone.querySelectorAll('.pv-sheets, .fold-toggle').forEach((e) => e.remove())
+  // Links to sections (#section-<id>) work in the PDF and on the website.
+  clone.querySelectorAll<HTMLElement>('.ProseMirror > h1[data-bid], .ProseMirror > h2[data-bid], .ProseMirror > h3[data-bid]').forEach((h) => (h.id = `section-${h.dataset.bid}`))
   clone.querySelectorAll('.pv-spacer').forEach((e) => {
     e.nextElementSibling?.classList.add('pv-new-page')
     e.remove()
