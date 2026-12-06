@@ -7,6 +7,7 @@ import { createInkPad } from '../hwmath/pad'
 import { MathfieldElement } from 'mathlive'
 import { getSettings } from '../lib/settings'
 import { stepsFrom } from './mathSteps'
+import { evaluateLatex, type EvalAction } from './evaluate'
 
 /**
  * Inline math  ($x^2$)  and display math  ($$ + Enter).
@@ -292,7 +293,88 @@ class MathView implements NodeView {
       shortcuts.classList.add('active')
       panel.insertBefore(menu, hint)
     })
-    hint.append(hintText, shortcuts, write, toggle)
+    // Evaluate: value, simplify, solve, d/dx, ∫ (Compute Engine, offline).
+    const evaluate = document.createElement('button')
+    evaluate.type = 'button'
+    evaluate.className = 'math-toggle math-evaluate'
+    evaluate.textContent = '= Evaluate'
+    evaluate.title = 'Work it out: value, simplify, solve, derivative, integral'
+    let evalBox: HTMLElement | null = null
+    const closeEval = () => {
+      evalBox?.remove()
+      evalBox = null
+      evaluate.classList.remove('active')
+    }
+    const runEval = async (action: EvalAction, variable?: string) => {
+      if (!evalBox) return
+      const result = evalBox.querySelector<HTMLElement>('.math-eval-result')!
+      const actions = evalBox.querySelector<HTMLElement>('.math-eval-actions')!
+      result.textContent = 'Working…'
+      try {
+        const r = await evaluateLatex(current(), action, variable)
+        result.replaceChildren()
+        const label = document.createElement('span')
+        label.className = 'math-eval-label'
+        label.textContent = r.label
+        const out = document.createElement('span')
+        out.className = 'math-eval-tex'
+        katex.render(r.latex, out, { throwOnError: false })
+        const insert = document.createElement('button')
+        insert.type = 'button'
+        insert.className = 'math-toggle primary'
+        insert.textContent = r.replace ? 'Use' : 'Insert'
+        insert.title = r.replace ? 'Put this in the equation' : 'Add it after the equation'
+        insert.addEventListener('mousedown', (e) => e.preventDefault())
+        insert.addEventListener('click', () => {
+          const base = current().trim().replace(/=\s*$/, '').trim()
+          setValue(r.replace ?? `${base} ${r.latex}`)
+          closeEval()
+          focusInput()
+        })
+        result.append(label, out, insert)
+        // Actions that fit this expression
+        actions.replaceChildren()
+        const chip = (text: string, act: EvalAction, v?: string) => {
+          const b = document.createElement('button')
+          b.type = 'button'
+          b.className = 'math-shortcut'
+          b.textContent = text
+          b.addEventListener('mousedown', (e) => e.preventDefault())
+          b.addEventListener('click', () => void runEval(act, v))
+          actions.append(b)
+        }
+        if (r.isEquation) for (const u of r.unknowns.slice(0, 4)) chip(`Solve for ${u}`, 'solve', u)
+        else {
+          chip('Value', 'value')
+          chip('Simplify', 'simplify')
+          if (r.unknowns.length) {
+            chip('Expand', 'expand')
+            chip('Factor', 'factor')
+            for (const u of r.unknowns.slice(0, 3)) {
+              chip(`d/d${u}`, 'derivative', u)
+              chip(`∫ d${u}`, 'integral', u)
+            }
+          }
+        }
+      } catch (err) {
+        result.textContent = err instanceof Error ? err.message : String(err)
+      }
+    }
+    evaluate.addEventListener('mousedown', (e) => e.preventDefault())
+    evaluate.addEventListener('click', () => {
+      if (evalBox) return closeEval()
+      evalBox = document.createElement('div')
+      evalBox.className = 'math-eval'
+      const result = document.createElement('div')
+      result.className = 'math-eval-result'
+      const actions = document.createElement('div')
+      actions.className = 'math-eval-actions'
+      evalBox.append(result, actions)
+      evaluate.classList.add('active')
+      panel.insertBefore(evalBox, hint)
+      void runEval('auto')
+    })
+    hint.append(hintText, evaluate, shortcuts, write, toggle)
 
     panel.append(mf, raw, hint)
     this.dom.appendChild(panel)

@@ -4555,3 +4555,48 @@ button.live-presence:hover {
   border-top: 1px solid var(--rule);
   border-radius: 0;
 }
+
+/* ---------- Equation editor: evaluate ---------- */
+.math-toggle.math-evaluate.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.math-eval {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.math-eval-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-height: 28px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.math-eval-label {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.math-eval-tex {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  color: var(--ink);
+  font-size: 16px;
+}
+.math-eval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.math-toggle.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
