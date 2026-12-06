@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
-import { isDesktop } from '../lib/library/backends'
+import { isTauri } from '../lib/library/backends'
 
 /**
- * The desktop app runs the recogniser natively (ONNX Runtime in the app
+ * The desktop and Android apps run the recogniser natively (ONNX Runtime in the app
  * itself, all CPU cores, no copying between steps): about 20x faster than the
  * in-browser engine. The model files live in the app's data folder; the
  * tokenizer stays in Cache Storage and token ids are turned into LaTeX here.
@@ -13,7 +13,7 @@ type Invoke = <T>(cmd: string, args?: unknown, options?: { headers: Record<strin
 const mock = import.meta.env.DEV ? ((globalThis as Record<string, unknown>).__hwmathNativeMock as Invoke | undefined) : undefined
 const call: Invoke = (cmd, args, options) => (mock ? mock(cmd, args, options) : invoke(cmd, args as Uint8Array, options))
 
-export const NATIVE = isDesktop() || !!mock
+export const NATIVE = isTauri() || !!mock
 
 /** The two network files, by their path in MODEL_FILES -> the name the app stores them under. */
 export const nativeName = (path: string) => path.split('/').pop()!

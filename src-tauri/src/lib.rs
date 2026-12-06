@@ -1,4 +1,4 @@
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 mod hwmath;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -30,19 +30,19 @@ pub fn run() {
     .expect("error while building tauri application");
 }
 
-// Handwriting to maths, run natively (desktop only).
-#[cfg(desktop)]
+// Handwriting to maths, run natively (desktop and Android apps).
+#[cfg(any(desktop, target_os = "android"))]
 fn hwstate() -> hwmath::HwState {
   hwmath::HwState { engine: std::sync::Mutex::new(None) }
 }
-#[cfg(not(desktop))]
+#[cfg(not(any(desktop, target_os = "android")))]
 fn hwstate() {}
 
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
   tauri::generate_handler![hwmath::hwmath_native_status, hwmath::hwmath_save_file, hwmath::hwmath_remove, hwmath::hwmath_recognize]
 }
-#[cfg(not(desktop))]
+#[cfg(not(any(desktop, target_os = "android")))]
 fn handlers<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
   tauri::generate_handler![]
 }

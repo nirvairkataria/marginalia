@@ -19,3 +19,6 @@ PASS="$pass" "$bt/apksigner" sign --ks "$ks" --ks-pass env:PASS --key-pass env:P
 rm -f release.jks oneoff.jks aligned.apk
 "$bt/apksigner" verify "Marginalia_${version}_android.apk"
 ls -la Marginalia_*_android.apk
+echo "Native libraries in the APK:"
+unzip -l "Marginalia_${version}_android.apk" | grep 'lib/' || true
+unzip -l "Marginalia_${version}_android.apk" | grep -q 'lib/arm64-v8a/libc++_shared.so' || { echo "::error::libc++_shared.so is missing from the APK (the handwriting engine needs it)"; exit 1; }

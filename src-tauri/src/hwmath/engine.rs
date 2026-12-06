@@ -38,7 +38,9 @@ fn e<E: std::fmt::Display>(err: E) -> String {
 
 impl Engine {
     pub fn load(dir: &Path) -> R<Engine> {
-        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8);
+        // Tablets and phones mix fast and slow cores: four threads keep the work on the fast ones.
+        let max = if cfg!(target_os = "android") { 4 } else { 8 };
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, max);
         let session = |file: &str| -> R<Session> {
             Session::builder()
                 .map_err(e)?
