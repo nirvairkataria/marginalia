@@ -27,7 +27,9 @@ serial(async ({ id, lang, code, cdn }: WorkerIn) => {
   post({ type: 'status', text: 'Compiling…' })
   let out: Record<string, unknown>
   try {
-    out = await runClang([cpp ? 'clang++' : 'clang', src, '-O1', '-o', 'main.wasm'], { [src]: code }, {
+    // The WebAssembly C++ library is built without exceptions (try/throw isn't available).
+    const flags = cpp ? ['-fno-exceptions', '-std=c++20'] : ['-std=c17']
+    out = await runClang([cpp ? 'clang++' : 'clang', src, '-O1', ...flags, '-o', 'main.wasm'], { [src]: code }, {
       stdout: err,
       stderr: err,
       fetchProgress: ({ totalLength, doneLength }: { totalLength: number; doneLength: number }) =>
