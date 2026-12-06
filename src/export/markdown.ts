@@ -1,4 +1,5 @@
 import type { Editor, JSONContent } from '@tiptap/core'
+import { stepsToMarkdown } from '../editor/mathSteps'
 import { zipSync } from 'fflate'
 import type * as Y from 'yjs'
 import { getAsset } from '../editor/assets'
@@ -88,6 +89,8 @@ async function block(n: JSONContent, ctx: Ctx): Promise<string> {
       return `\`\`\`${a.language ?? ''}\n${(n.content ?? []).map((t) => t.text ?? '').join('')}\n\`\`\``
     case 'blockMath':
       return `$$\n${a.latex ?? ''}\n$$`
+    case 'mathSteps':
+      return stepsToMarkdown(a.rows, a.brackets ?? 'paren')
     case 'pageBreak':
       // Understood by Markdown-to-PDF tools (Pandoc with LaTeX, browsers printing HTML).
       return '<div style="page-break-after: always"></div>'

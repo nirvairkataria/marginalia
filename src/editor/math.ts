@@ -6,6 +6,7 @@ import katex from 'katex'
 import { createInkPad } from '../hwmath/pad'
 import { MathfieldElement } from 'mathlive'
 import { getSettings } from '../lib/settings'
+import { stepsFrom } from './mathSteps'
 
 /**
  * Inline math  ($x^2$)  and display math  ($$ + Enter).
@@ -21,6 +22,53 @@ const INLINE_MATH_INPUT = /(^|[^$\\])\$([^\s$](?:[^$\n]*[^\s$\\])?)\$$/
 const BLOCK_MATH_INPUT = /^\$\$([^$]+)\$\$$/
 
 export const EDIT_MATH_EVENT = 'marginalia:edit-math'
+
+/**
+ * Shortcuts menu in the equation editor: templates inserted at the cursor.
+ * `#?` marks a slot to fill in (a placeholder box when typing visually).
+ */
+const SHORTCUTS: { group: string; items: { label: string; tex: string; title?: string }[] }[] = [
+  {
+    group: 'Basics',
+    items: [
+      { label: 'a/b', tex: '\\frac{#?}{#?}', title: 'Fraction' },
+      { label: '√x', tex: '\\sqrt{#?}', title: 'Square root' },
+      { label: 'ⁿ√x', tex: '\\sqrt[#?]{#?}', title: 'n-th root' },
+      { label: 'xⁿ', tex: '{#?}^{#?}', title: 'Power' },
+      { label: 'xₙ', tex: '{#?}_{#?}', title: 'Subscript' },
+      { label: '|x|', tex: '\\left|#?\\right|', title: 'Absolute value' },
+      { label: '( )', tex: '\\left(#?\\right)', title: 'Brackets that grow with their content' },
+      { label: '(n k)', tex: '\\binom{#?}{#?}', title: 'Binomial coefficient' },
+      { label: 'v⃗', tex: '\\vec{#?}', title: 'Vector' },
+      { label: 'x̄', tex: '\\overline{#?}', title: 'Bar / mean' },
+      { label: 'text', tex: '\\text{#?}', title: 'Words inside maths' },
+    ],
+  },
+  {
+    group: 'Calculus',
+    items: [
+      { label: '∫ₐᵇ', tex: '\\int_{#?}^{#?} #? \\, d#?', title: 'Definite integral' },
+      { label: '∫', tex: '\\int #? \\, d#?', title: 'Integral' },
+      { label: 'Σ', tex: '\\sum_{#?}^{#?} #?', title: 'Sum' },
+      { label: 'Π', tex: '\\prod_{#?}^{#?} #?', title: 'Product' },
+      { label: 'lim', tex: '\\lim_{#? \\to #?} #?', title: 'Limit' },
+      { label: 'd/dx', tex: '\\frac{d}{d#?} #?', title: 'Derivative' },
+      { label: '∂/∂x', tex: '\\frac{\\partial #?}{\\partial #?}', title: 'Partial derivative' },
+    ],
+  },
+  {
+    group: 'Structures',
+    items: [
+      { label: 'Matrix 2×2', tex: '\\begin{pmatrix} #? & #? \\\\ #? & #? \\end{pmatrix}' },
+      { label: 'Matrix 3×3', tex: '\\begin{pmatrix} #? & #? & #? \\\\ #? & #? & #? \\\\ #? & #? & #? \\end{pmatrix}' },
+      { label: 'Determinant', tex: '\\begin{vmatrix} #? & #? \\\\ #? & #? \\end{vmatrix}' },
+      { label: 'Cases', tex: 'f(x) = \\begin{cases} #? & \\text{if } #? \\\\ #? & \\text{otherwise} \\end{cases}', title: 'Piecewise function' },
+      { label: 'System', tex: '\\begin{cases} #? \\\\ #? \\end{cases}', title: 'System of equations' },
+      { label: 'Aligned', tex: '\\begin{aligned} #? &= #? \\\\ &= #? \\end{aligned}', title: 'Lines lined up on the = sign' },
+      { label: 'Column vector', tex: '\\begin{pmatrix} #? \\\\ #? \\\\ #? \\end{pmatrix}' },
+    ],
+  },
+]
 
 /** How an equation is typed: raw LaTeX, or visually like Word's equation editor. */
 export type MathInputStyle = 'latex' | 'visual'
@@ -175,7 +223,76 @@ class MathView implements NodeView {
       panel.insertBefore(pad.el, hint)
       write.classList.add('active')
     })
-    hint.append(hintText, write, toggle)
+    // Shortcuts: templates (fractions, integrals, matrices…) and step-by-step mode.
+    const shortcuts = document.createElement('button')
+    shortcuts.type = 'button'
+    shortcuts.className = 'math-toggle math-shortcuts'
+    shortcuts.textContent = '∑ Shortcuts'
+    shortcuts.title = 'Templates: fractions, integrals, matrices, cases… and step-by-step solutions'
+    let menu: HTMLElement | null = null
+    const closeMenu = () => {
+      menu?.remove()
+      menu = null
+      shortcuts.classList.remove('active')
+    }
+    const insertTemplate = (tex: string) => {
+      if (this.mode === 'visual') {
+        mf.focus()
+        mf.insert(tex, { insertionMode: 'replaceSelection', format: 'latex', selectionMode: 'placeholder' })
+        raw.value = mf.getValue('latex-without-placeholders')
+        preview(mf.value)
+      } else {
+        const a = raw.selectionStart ?? raw.value.length
+        const b = raw.selectionEnd ?? raw.value.length
+        const slot = tex.indexOf('#?')
+        const text = tex.replace(/#\?/g, '')
+        raw.value = raw.value.slice(0, a) + text + raw.value.slice(b)
+        mf.setValue(raw.value, { silenceNotifications: true })
+        preview(raw.value)
+        raw.focus()
+        const at = a + (slot >= 0 ? slot : text.length)
+        raw.setSelectionRange(at, at)
+      }
+    }
+    shortcuts.addEventListener('mousedown', (e) => e.preventDefault())
+    shortcuts.addEventListener('click', () => {
+      if (menu) return closeMenu()
+      menu = document.createElement('div')
+      menu.className = 'math-shortcuts-menu'
+      if (this.display) {
+        const steps = document.createElement('button')
+        steps.type = 'button'
+        steps.className = 'math-shortcut steps'
+        steps.innerHTML = '<strong>⇔ Step-by-step</strong><span>Turn this into a worked solution: steps with ⇒ / = and reasons</span>'
+        steps.addEventListener('mousedown', (e) => e.preventDefault())
+        steps.addEventListener('click', () => this.toSteps(current()))
+        menu.append(steps)
+      }
+      for (const g of SHORTCUTS) {
+        const head = document.createElement('div')
+        head.className = 'math-shortcuts-group'
+        head.textContent = g.group
+        const row = document.createElement('div')
+        row.className = 'math-shortcuts-row'
+        for (const it of g.items) {
+          const b = document.createElement('button')
+          b.type = 'button'
+          b.className = 'math-shortcut'
+          b.textContent = it.label
+          b.title = it.title ?? it.label
+          b.addEventListener('mousedown', (e) => e.preventDefault())
+          b.addEventListener('click', () => {
+            closeMenu()
+            insertTemplate(it.tex)
+          })
+          row.append(b)
+        }
+        menu.append(head, row)
+      }
+      shortcuts.classList.add('active')
+      panel.insertBefore(menu, hint)
+    })
+    hint.append(hintText, shortcuts, write, toggle)
 
     panel.append(mf, raw, hint)
     this.dom.appendChild(panel)
@@ -224,6 +341,23 @@ class MathView implements NodeView {
         if (overflow > 0) panel.style.left = `${-overflow}px`
       }
       focusInput()
+    })
+  }
+
+  /** Replace this display equation with a step-by-step block starting from it. */
+  private toSteps(latex: string) {
+    const pos = this.getPos()
+    if (pos === undefined) return
+    this.close(null)
+    const { view } = this.editor
+    const json = stepsFrom(latex.trim())
+    const node = view.state.schema.nodeFromJSON({ ...json, attrs: { ...json.attrs, bid: this.node.attrs.bid } })
+    const tr = view.state.tr.replaceWith(pos, pos + this.node.nodeSize, node)
+    tr.setSelection(NodeSelection.create(tr.doc, pos))
+    view.dispatch(tr)
+    requestAnimationFrame(() => {
+      const dom = view.nodeDOM(pos)
+      if (dom instanceof HTMLElement) dom.dispatchEvent(new CustomEvent('marginalia:edit-math', { detail: { addStep: !!latex.trim() } }))
     })
   }
 

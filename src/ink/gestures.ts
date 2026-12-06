@@ -140,3 +140,33 @@ export function snapShape(pts: number[]): number[] | null {
 
 /** Polygon (flat x, y) of a stroke's points, for "which strokes are inside this loop". */
 export const loopPolygon = (pts: number[]) => xy(pts).flat()
+
+/**
+ * The area a scratch covers: the convex hull of its points (flat x,y,p
+ * triplets), grown by `margin`. Returned as a flat x,y polygon.
+ */
+export function scratchArea(pts: number[], margin: number): number[] {
+  const p = xy(pts).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  if (p.length < 3) return []
+  const cross = (o: P, a: P, b: P) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lower: P[] = []
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop()
+    lower.push(q)
+  }
+  const upper: P[] = []
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i]
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop()
+    upper.push(q)
+  }
+  const hull = [...lower.slice(0, -1), ...upper.slice(0, -1)]
+  const cx = hull.reduce((n, q) => n + q[0], 0) / hull.length
+  const cy = hull.reduce((n, q) => n + q[1], 0) / hull.length
+  const out: number[] = []
+  for (const [x, y] of hull) {
+    const d = Math.hypot(x - cx, y - cy) || 1
+    out.push(x + ((x - cx) / d) * margin, y + ((y - cy) / d) * margin)
+  }
+  return out
+}

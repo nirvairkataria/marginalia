@@ -18,6 +18,7 @@ export const BLOCK_ID_TYPES = [
   'taskItem',
   'codeBlock',
   'blockMath',
+  'mathSteps',
   'horizontalRule',
   'canvasBlock',
   'graphBlock',

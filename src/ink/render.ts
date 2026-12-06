@@ -281,13 +281,18 @@ export function pointInPolygon(x: number, y: number, poly: number[]): boolean {
   return inside
 }
 
-/** A stroke is lassoed when most of its points are inside the polygon. */
-export function strokeInLasso(s: Stroke, dx: number, dy: number, poly: number[]): boolean {
+/** At least `share` of a stroke's points are inside the polygon. */
+export function strokeMostlyIn(s: Stroke, dx: number, dy: number, poly: number[], share: number): boolean {
   let hits = 0
   let total = 0
   for (let i = 0; i < s.pts.length; i += 3) {
     total++
     if (pointInPolygon(s.pts[i] + dx, s.pts[i + 1] + dy, poly)) hits++
   }
-  return total > 0 && hits / total >= 0.6
+  return total > 0 && hits / total >= share
+}
+
+/** A stroke is lassoed when most of its points are inside the polygon. */
+export function strokeInLasso(s: Stroke, dx: number, dy: number, poly: number[]): boolean {
+  return strokeMostlyIn(s, dx, dy, poly, 0.6)
 }

@@ -23,6 +23,7 @@ import { ImageBlock } from './imageBlock'
 import { looksLikeMarkdown, markdownToHtml, recoverMathInHtml } from './markdown'
 import { MarkdownBlockShortcuts } from './markdownShortcuts'
 import { BlockMath, InlineMath } from './math'
+import { MathSteps } from './mathSteps'
 import { PdfPage, readPdfPages } from './pdfPage'
 import { SlashCommand } from './slashCommand'
 
@@ -47,6 +48,7 @@ export function contentExtensions(doc: Y.Doc | null): AnyExtension[] {
     CodeBlockCM,
     InlineMath,
     BlockMath,
+    MathSteps,
     CanvasBlock.configure({ doc }),
     GraphBlock,
     ImageBlock.configure({ doc }),
