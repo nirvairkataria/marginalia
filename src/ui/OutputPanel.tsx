@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { clearRuns, restartKernels, setRunnerOpen, useRunner, type Run } from '../runner/runner'
+import { clearRuns, restartKernels, setRunnerOpen, useRunner, type Run, LANG_LABEL } from '../runner/runner'
 
 /** Side panel with code-run output. Nothing here is saved into the note. */
 export function OutputPanel() {
@@ -17,7 +17,7 @@ export function OutputPanel() {
         <strong>Output</strong>
         {status && <span className="out-status">{status}</span>}
         <span className="spacer" />
-        <button onClick={restartKernels} title="Stop running code and reset Python's variables">
+        <button onClick={restartKernels} title="Stop running code and reset every language's variables">
           {busy ? 'Stop' : 'Restart'}
         </button>
         <button onClick={clearRuns}>Clear</button>
@@ -26,7 +26,7 @@ export function OutputPanel() {
         </button>
       </header>
       <div className="out-list">
-        {runs.length === 0 && <p className="out-empty">Press ▶ Run on a Python or JavaScript code block (or Shift+Enter inside it).</p>}
+        {runs.length === 0 && <p className="out-empty">Press ▶ Run on a code block (or Shift+Enter inside it): Python, JavaScript, TypeScript, SQL, Lua, R, Ruby, PHP, C or C++.</p>}
         {runs.map((run) => (
           <RunCard key={run.id} run={run} />
         ))}
@@ -42,7 +42,7 @@ function RunCard({ run }: { run: Run }) {
   return (
     <article className="out-run">
       <div className="out-head">
-        <span className={`out-lang lang-${run.lang}`}>{run.lang === 'python' ? 'py' : 'js'}</span>
+        <span className={`out-lang lang-${run.lang}`}>{LANG_LABEL[run.lang]}</span>
         <code className="out-src">{first}</code>
         <span className="out-time">{done ? `${((run.finishedAt! - run.startedAt) / 1000).toFixed(2)}s` : <span className="spinner" aria-label="Running" />}</span>
       </div>
