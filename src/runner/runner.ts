@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
  * Output is never written into the note.
  */
 
-export type RunLang = 'python' | 'javascript'
+export type RunLang = 'python' | 'javascript' | 'typescript' | 'sql' | 'lua' | 'r' | 'ruby' | 'php' | 'c' | 'cpp'
 
 export interface RunOutput {
   kind: 'stdout' | 'stderr' | 'image' | 'result' | 'error'
@@ -35,6 +35,46 @@ const LANG_ALIASES: Record<string, RunLang> = {
   javascript: 'javascript',
   js: 'javascript',
   node: 'javascript',
+  typescript: 'typescript',
+  ts: 'typescript',
+  sql: 'sql',
+  sqlite: 'sql',
+  lua: 'lua',
+  r: 'r',
+  ruby: 'ruby',
+  rb: 'ruby',
+  php: 'php',
+  c: 'c',
+  cpp: 'cpp',
+  'c++': 'cpp',
+  cxx: 'cpp',
+  cc: 'cpp',
+}
+
+/** Language names for the Output panel */
+export const LANG_LABEL: Record<RunLang, string> = {
+  python: 'Python',
+  javascript: 'JavaScript',
+  typescript: 'TypeScript',
+  sql: 'SQL',
+  lua: 'Lua',
+  r: 'R',
+  ruby: 'Ruby',
+  php: 'PHP',
+  c: 'C',
+  cpp: 'C++',
+}
+
+/**
+ * The bigger runtimes (R, Ruby, PHP, C/C++) download the first time they run,
+ * from an npm CDN at fixed versions, and are cached after that.
+ */
+function runtimeCdn(): string {
+  try {
+    return localStorage.getItem('marginalia:runtime-cdn') || 'https://cdn.jsdelivr.net/npm/'
+  } catch {
+    return 'https://cdn.jsdelivr.net/npm/'
+  }
 }
 
 export function runnableLang(lang: string | null | undefined): RunLang | null {
@@ -67,13 +107,36 @@ const workers: Partial<Record<RunLang, Worker>> = {}
 const queue: { run: Run }[] = []
 let running: Run | null = null
 
+/** One worker per runtime (JavaScript and TypeScript share one, as do C and C++). */
+const workerKey = (lang: RunLang) => (lang === 'typescript' ? 'javascript' : lang === 'cpp' ? 'c' : lang)
+
+function newWorker(lang: RunLang): Worker {
+  // Each worker is spelled out so the bundler finds it.
+  switch (workerKey(lang)) {
+    case 'python':
+      return new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' })
+    case 'sql':
+      return new Worker(new URL('./sql.worker.ts', import.meta.url), { type: 'module' })
+    case 'lua':
+      return new Worker(new URL('./lua.worker.ts', import.meta.url), { type: 'module' })
+    case 'r':
+      return new Worker(new URL('./r.worker.ts', import.meta.url), { type: 'module' })
+    case 'ruby':
+      return new Worker(new URL('./ruby.worker.ts', import.meta.url), { type: 'module' })
+    case 'php':
+      return new Worker(new URL('./php.worker.ts', import.meta.url), { type: 'module' })
+    case 'c':
+      return new Worker(new URL('./c.worker.ts', import.meta.url), { type: 'module' })
+    default:
+      return new Worker(new URL('./js.worker.ts', import.meta.url), { type: 'module' })
+  }
+}
+
 function workerFor(lang: RunLang): Worker {
-  let w = workers[lang]
+  const k = workerKey(lang) as RunLang
+  let w = workers[k]
   if (w) return w
-  w =
-    lang === 'python'
-      ? new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' })
-      : new Worker(new URL('./js.worker.ts', import.meta.url), { type: 'module' })
+  w = newWorker(lang)
   w.onmessage = (e) => handle(e.data)
   w.onerror = (e) => {
     if (running) {
@@ -82,7 +145,7 @@ function workerFor(lang: RunLang): Worker {
       handle({ type: 'done', id })
     }
   }
-  workers[lang] = w
+  workers[k] = w
   return w
 }
 
@@ -118,7 +181,7 @@ function next() {
   running = item.run
   set({ busy: true })
   const indexURL = new URL(`${import.meta.env.BASE_URL}pyodide/`, location.href).href
-  workerFor(item.run.lang).postMessage({ id: item.run.id, code: item.run.code, indexURL })
+  workerFor(item.run.lang).postMessage({ id: item.run.id, lang: item.run.lang, code: item.run.code, indexURL, cdn: runtimeCdn() })
 }
 
 export function runCode(lang: RunLang, code: string) {
@@ -150,3 +213,5 @@ export function clearRuns() {
 export function setRunnerOpen(open: boolean) {
   set({ open })
 }
+
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__runner = { runCode, get state() { return state } }

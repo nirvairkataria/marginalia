@@ -30,7 +30,7 @@ export interface NoteMeta {
   /** Each line of handwriting already read: its key → the text (so it isn't read again) */
   inkSeg?: Record<string, string>
   /** Set on the welcome note until its starter content has been inserted. */
-  seed?: 'welcome' | 'viewer'
+  seed?: 'welcome' | 'viewer' | `template:${string}`
   /** Created by the app and not edited yet (an untouched welcome note). */
   pristine?: boolean
   /** Published to the website: its address under notes/ and when it was last published. */
@@ -129,6 +129,8 @@ export async function deleteNote(id: string) {
   await persistence.whenSynced
   await persistence.clearData()
   doc.destroy()
+  // Its version history goes too.
+  void import('./versions').then((v) => v.deleteVersions(id)).catch(() => {})
 }
 
 // ---------------------------------------------------------------------------

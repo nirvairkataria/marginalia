@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { hexToRgba } from '../ink/smartHighlight'
 import { ColorPalette } from './ColorPalette'
 import { SECTION_PREFIX, sectionsOf } from '../editor/sections'
+import { numberedEquations } from '../editor/eqNumbers'
 
 /**
  * Text formatting bar, shown with the text tool: font, size, bold / italic /
@@ -180,7 +181,7 @@ export function TextBar({ editor, position }: { editor: Editor; position: string
         </div>
         <button
           className={`tb-btn tx-btn${open === 'section' || s.link.startsWith(SECTION_PREFIX) ? ' active' : ''}`}
-          title="Link to a section: the text jumps to that heading when clicked"
+          title="Link to a section, or refer to a numbered equation"
           aria-haspopup="true"
           onMouseDown={noSteal}
           onClick={(e) => setOpen(open === 'section' ? null : 'section', e.currentTarget)}
@@ -232,6 +233,32 @@ export function TextBar({ editor, position }: { editor: Editor; position: string
                     {x.node.textContent.trim()}
                   </button>
                 ))
+              })()}
+              {(() => {
+                const eqs = numberedEquations(editor.state.doc)
+                return (
+                  <>
+                    <strong className="tx-sections-head">Refer to an equation</strong>
+                    {eqs.length ? (
+                      eqs.map((q) => (
+                        <button
+                          key={q.bid}
+                          className="tx-section eq"
+                          title="Inserts its number, which stays right when equations move"
+                          onMouseDown={noSteal}
+                          onClick={() => {
+                            chain().insertContent({ type: 'eqRef', attrs: { target: q.bid } }).run()
+                            setOpen(null)
+                          }}
+                        >
+                          <span className="tx-eqn">({q.n})</span> <code>{q.latex.length > 38 ? q.latex.slice(0, 36) + '…' : q.latex}</code>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="tx-none">Number an equation first (in its editor: # Number).</p>
+                    )}
+                  </>
+                )
               })()}
               {s.link && (
                 <button className="tx-section unlink" onMouseDown={noSteal} onClick={() => (chain().extendMarkRange('link').unsetLink().run(), setOpen(null))}>
