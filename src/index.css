@@ -4600,3 +4600,160 @@ button.live-presence:hover {
   border-color: var(--accent);
   color: #fff;
 }
+
+/* ---------- Outline panel ---------- */
+.outline-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--rule);
+  background: var(--menu-bg);
+  color: var(--ink-soft);
+  font-size: 16px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.outline-btn:hover,
+.outline-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.outline-panel {
+  position: absolute;
+  top: 56px;
+  right: 14px;
+  z-index: 25;
+  width: min(280px, calc(100% - 28px));
+  max-height: calc(100% - 90px);
+  overflow-y: auto;
+  padding: 10px 8px 12px;
+  border-radius: 12px;
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-menu);
+  font: 13px var(--font-ui);
+}
+.outline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 6px;
+}
+.outline-close {
+  border: 0;
+  background: none;
+  color: var(--ink-faint);
+  font-size: 18px;
+  cursor: pointer;
+}
+.outline-empty {
+  margin: 4px 8px;
+  color: var(--ink-soft);
+}
+.outline-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.outline-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.outline-row.l2 {
+  padding-left: 14px;
+}
+.outline-row.l3 {
+  padding-left: 28px;
+}
+.outline-row.l4 {
+  padding-left: 42px;
+}
+.outline-fold,
+.outline-go {
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.outline-fold {
+  width: 22px;
+  color: var(--ink-faint);
+  flex: none;
+}
+.outline-go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 5px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outline-row.heading .outline-go {
+  font-weight: 600;
+}
+.outline-row.eq .outline-go {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding-left: 22px;
+  color: var(--ink-soft);
+}
+.outline-tex {
+  overflow: hidden;
+  font-size: 0.9em;
+}
+.outline-eqn,
+.tx-eqn {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.outline-fold:hover,
+.outline-go:hover {
+  background: var(--accent-soft);
+}
+
+/* ---------- Equation numbers and references ---------- */
+.math-block[data-eqnum] {
+  position: relative;
+}
+.math-block[data-eqnum]::after {
+  content: '(' attr(data-eqnum) ')';
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: KaTeX_Main, 'Times New Roman', serif;
+  font-size: 1.1em;
+  color: var(--ink);
+  pointer-events: none;
+}
+.eq-ref {
+  color: var(--accent);
+  cursor: pointer;
+  font-family: KaTeX_Main, 'Times New Roman', serif;
+  border-radius: 3px;
+}
+.eq-ref::before {
+  content: '(' attr(data-eqnum) ')';
+}
+.eq-ref:hover,
+.eq-ref.ProseMirror-selectednode {
+  background: var(--accent-soft);
+}
+.math-toggle.math-number.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tx-sections-head {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.tx-section.eq code {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}

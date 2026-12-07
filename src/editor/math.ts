@@ -95,6 +95,8 @@ class MathView implements NodeView {
   private editor: Editor
   private getPos: () => number | undefined
   private display: boolean
+  /** Equation editor: whether the equation is numbered (applied when it closes) */
+  private numbered = false
 
   constructor(node: PMNode, editor: Editor, getPos: () => number | undefined, display: boolean) {
     this.node = node
@@ -374,7 +376,27 @@ class MathView implements NodeView {
       panel.insertBefore(evalBox, hint)
       void runEval('auto')
     })
-    hint.append(hintText, evaluate, shortcuts, write, toggle)
+    // Display equations can be numbered (1), (2)… and referred to from the text.
+    let numbered = !!this.node.attrs.numbered
+    const number = document.createElement('button')
+    number.type = 'button'
+    number.className = 'math-toggle math-number'
+    const showNumber = () => {
+      number.textContent = numbered ? '# Numbered' : '# Number'
+      number.classList.toggle('active', numbered)
+      number.title = numbered ? 'Numbered: refer to it from the text with § → Equations. Click to stop numbering it.' : 'Number this equation (1), (2)…, so the text can refer to it'
+    }
+    showNumber()
+    number.addEventListener('mousedown', (e) => e.preventDefault())
+    number.addEventListener('click', () => {
+      numbered = !numbered
+      this.numbered = numbered
+      showNumber()
+    })
+    this.numbered = numbered
+    hint.append(hintText, evaluate, shortcuts, write)
+    if (this.display) hint.append(number)
+    hint.append(toggle)
 
     panel.append(mf, raw, hint)
     this.dom.appendChild(panel)
@@ -465,8 +487,9 @@ class MathView implements NodeView {
       tr = tr.delete(pos, pos + this.node.nodeSize)
       after = pos
     } else {
-      if (latex !== null && (latex !== this.node.attrs.latex || this.mode !== this.node.attrs.input)) {
-        tr = tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, latex, input: this.mode })
+      const numberedChanged = this.display && !!this.node.attrs.numbered !== this.numbered
+      if (latex !== null && (latex !== this.node.attrs.latex || this.mode !== this.node.attrs.input || numberedChanged)) {
+        tr = tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, latex, input: this.mode, ...(this.display ? { numbered: this.numbered } : {}) })
       } else {
         renderKatex(this.renderEl, this.node.attrs.latex, this.display)
       }
