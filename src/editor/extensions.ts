@@ -4,6 +4,7 @@ import { handleLatexPaste } from './pasteLatex'
 import { PageBreak } from './pageBreak'
 import { PageView } from './pageView'
 import { Sections } from './sections'
+import { EqRef, EquationNumbers } from './eqNumbers'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type { LiveProvider } from '../collab/provider'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -51,6 +52,8 @@ export function contentExtensions(doc: Y.Doc | null): AnyExtension[] {
     InlineMath,
     BlockMath,
     MathSteps,
+    EquationNumbers,
+    EqRef,
     CanvasBlock.configure({ doc }),
     PageView.configure({ doc }),
     Sections.configure({ doc }),
