@@ -50,6 +50,8 @@ export interface Settings {
   showPageBreaks: 'on' | 'rule' | 'off'
   /** Show the note as sheets of paper ('off': one long page). */
   pageView: 'off' | 'letter' | 'legal' | 'a4' | 'a5' | 'tabloid'
+  /** Read handwritten words so search finds them (needs the model) */
+  inkSearch: boolean
   /** Pasting text with LaTeX in it: ask, or always paste as equations / as plain text. */
   pasteLatex: 'ask' | 'latex' | 'text'
   /**
@@ -107,6 +109,7 @@ const DEFAULTS: Settings = {
   pasteLatex: 'ask',
   showPageBreaks: 'on',
   pageView: 'off',
+  inkSearch: false,
   penInTextMode: 'write',
   touchDraws: false,
   adaptInkToDark: true,

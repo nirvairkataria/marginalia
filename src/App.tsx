@@ -9,6 +9,7 @@ import { usePageZoom } from './ui/usePageZoom'
 import { activeTool, useSettings } from './lib/settings'
 import { InkToolbar } from './ui/InkToolbar'
 import { NoteMenu } from './ui/NoteMenu'
+import { startInkSearch } from './inktext/indexer'
 import { PublishDialog } from './publish/PublishDialog'
 import { OutputPanel } from './ui/OutputPanel'
 import { SettingsDialog } from './ui/SettingsDialog'
@@ -83,6 +84,7 @@ export default function App() {
       if (!VIEWER) void startLibrary()
       startBackgroundLiveSync()
       startLibrarySync()
+      startInkSearch()
     })
     // Opened from a share link (…/#join=…): join the note and show it.
     const join = () =>
