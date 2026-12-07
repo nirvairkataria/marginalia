@@ -127,6 +127,21 @@ function setFolded(view: EditorView, folded: Set<string>) {
   requestAnimationFrame(() => relayout(view))
 }
 
+/** Whether a heading's section is folded (on this device). */
+export function isFolded(state: EditorState, bid: string): boolean {
+  return !!key.getState(state)?.folded.has(bid)
+}
+
+/** Fold or unfold a heading's section. */
+export function toggleFold(view: EditorView, bid: string) {
+  const cur = key.getState(view.state)
+  if (!cur) return
+  const folded = new Set(cur.folded)
+  if (folded.has(bid)) folded.delete(bid)
+  else folded.add(bid)
+  setFolded(view, folded)
+}
+
 /** Scroll to a heading (by block id), unfolding the sections that hide it. */
 export function goToSection(view: EditorView, bid: string): boolean {
   const state = key.getState(view.state)
@@ -147,7 +162,7 @@ export function goToSection(view: EditorView, bid: string): boolean {
     const el = view.nodeDOM(at)
     if (!(el instanceof HTMLElement)) return
     const scroller = el.closest('.scroller')
-    if (scroller) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 72
+    if (scroller) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 150
     else el.scrollIntoView({ block: 'start' })
     el.classList.remove('section-flash')
     void el.offsetWidth

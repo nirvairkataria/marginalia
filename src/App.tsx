@@ -9,6 +9,7 @@ import { usePageZoom } from './ui/usePageZoom'
 import { activeTool, useSettings } from './lib/settings'
 import { InkToolbar } from './ui/InkToolbar'
 import { NoteMenu } from './ui/NoteMenu'
+import { OutlinePanel } from './ui/OutlinePanel'
 import { PublishDialog } from './publish/PublishDialog'
 import { OutputPanel } from './ui/OutputPanel'
 import { SettingsDialog } from './ui/SettingsDialog'
@@ -75,6 +76,22 @@ export default function App() {
   const liveReady = useLiveReady(!!activeMeta?.share || libSync.on, ydoc, activeMeta?.share ? live : libLive)
   const viewOnly = isViewOnly(activeMeta)
   const [shareOpen, setShareOpen] = useState(false)
+  // Outline panel (headings and numbered equations), remembered on this device.
+  const [outlineOpen, setOutlineOpenState] = useState(() => {
+    try {
+      return localStorage.getItem('marginalia:outline') === '1'
+    } catch {
+      return false
+    }
+  })
+  const setOutlineOpen = (open: boolean) => {
+    setOutlineOpenState(open)
+    try {
+      localStorage.setItem('marginalia:outline', open ? '1' : '0')
+    } catch {
+      /* this session only */
+    }
+  }
   const inkTool = activeTool(settings)
 
   useEffect(() => {
@@ -213,6 +230,9 @@ export default function App() {
           {!VIEWER && !viewOnly && !inkTool && editor && <TextBar editor={editor} position={settings.toolbarPosition} />}
           <div className="note-top-right">
             {activeMeta?.share && <LivePresence provider={live} onClick={VIEWER ? undefined : () => setShareOpen(true)} />}
+            <button className={`outline-btn${outlineOpen ? ' active' : ''}`} title="Outline: headings and numbered equations" aria-pressed={outlineOpen} onClick={() => setOutlineOpen(!outlineOpen)}>
+              ☷
+            </button>
             <NoteMenu
               editor={editor}
               doc={ydoc}
@@ -222,6 +242,7 @@ export default function App() {
               onShare={VIEWER ? undefined : () => setShareOpen(true)}
             />
           </div>
+          {outlineOpen && editor && <OutlinePanel editor={editor} onClose={() => setOutlineOpen(false)} />}
           {Math.abs(userZoom - 1) > 0.01 && (
             <button className="zoom-pill" title="Back to 100% (Ctrl+0)" onClick={resetZoom}>
               {Math.round(userZoom * 100)}%
