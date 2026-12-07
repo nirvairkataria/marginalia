@@ -5042,3 +5042,6 @@ dialog.versions-dialog {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+.rec-btn.is-elsewhere .rec-dot {
+  background: var(--accent);
+}

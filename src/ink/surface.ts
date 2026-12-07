@@ -17,7 +17,7 @@ import {
 } from './render'
 import { INK_ORIGIN, type Stroke, type ToolPreset } from './types'
 import { isClosedLoop, isScratch, loopPolygon, scratchArea, snapShape } from './gestures'
-import { getAudioState, notYetWritten, onAudioChange, recordingStamp } from '../audio/recordings'
+import { getAudioState, notYetWritten, onAudioChange, recordingStamp, strokeLinker } from '../audio/recordings'
 import { addInkScope, breakUndoGroup, onAfterUndo, syncUndoScope } from './undo'
 
 /**
@@ -238,9 +238,10 @@ export class InkSurface {
     this.opts.onViewport?.(view.top, view.height)
     const adapt = (getSettings().adaptInkToDark && this.opts.adaptToDark !== false)
     // While a recording plays, ink written later in it is faded (the notes fill in as you listen).
+    const link = getAudioState().playing ? strokeLinker(this.opts.doc) : null
     const strokes = this.sorted()
       .filter((s) => !this.hidden.has(s.id))
-      .map((s) => (notYetWritten(s.rec) ? { ...s, opacity: s.opacity * 0.18 } : s))
+      .map((s) => (link && notYetWritten(link(s)) ? { ...s, opacity: s.opacity * 0.18 } : s))
     if (this.opts.under) {
       const under = prepareCanvas(this.opts.under, view)
       const main = prepareCanvas(this.opts.main, view)
@@ -559,13 +560,15 @@ export class InkSurface {
       // one undo cancels the gesture and leaves the stroke (and brings back anything erased).
       if (gesture) breakUndoGroup()
       const base = this.draftStroke(tool, pts, m.sim)
+      // When it was written, and in which recording (on this device or another one): ink linked to audio.
       const rec = recordingStamp(this.opts.doc)
-      const stroke = this.place({ ...base, id: this.newId(), z: this.nextZ(), ...(rec ? { rec } : {}) }, pts)
+      const when = { at: Date.now(), ...(rec ? { rec } : {}) }
+      const stroke = this.place({ ...base, id: this.newId(), z: this.nextZ(), ...when }, pts)
       this.tx(() => this.map.set(stroke.id, stroke))
       if (gesture) {
         breakUndoGroup()
         if (gesture.type === 'shape') {
-          const shaped = this.place({ ...this.draftStroke(tool, gesture.pts, false), id: this.newId(), z: stroke.z }, gesture.pts)
+          const shaped = this.place({ ...this.draftStroke(tool, gesture.pts, false), id: this.newId(), z: stroke.z, ...when }, gesture.pts)
           this.tx(() => {
             this.map.delete(stroke.id)
             this.map.set(shaped.id, shaped)
@@ -671,16 +674,29 @@ export class InkSurface {
   }
 
   /** Is the pointer on the selection box or its resize handle? */
-  /** The topmost stroke written during a recording under a screen point (tap ink to hear). */
-  recordedStrokeAt(e: { clientX: number; clientY: number }): Stroke | null {
+  /** Where in a recording the topmost ink under a screen point was written (tap ink to hear). */
+  recordingAt(e: { clientX: number; clientY: number }): { id: string; t: number } | null {
     const { x, y } = this.toSurface(e)
     const r = 12 / this.opts.zoom()
-    const hits = this.shownStrokes().filter((s) => {
-      if (!s.rec) return false
+    const link = strokeLinker(this.opts.doc)
+    const hits = this.shownStrokes().flatMap((s) => {
+      const rec = link(s)
+      if (!rec) return []
       const { dx, dy } = this.offset(s)
-      return strokeHitsCircle(s, x - dx, y - dy, r)
+      return strokeHitsCircle(s, x - dx, y - dy, r) ? [rec] : []
     })
     return hits.at(-1) ?? null
+  }
+
+  /** Where in a recording strokes were written (a stroke linked by time to another device's recording too). */
+  recordingOf(strokes: Stroke[]): { id: string; t: number } | null {
+    const link = strokeLinker(this.opts.doc)
+    let first: { id: string; t: number } | null = null
+    for (const s of strokes) {
+      const rec = link(s)
+      if (rec && (!first || rec.t < first.t)) first = rec
+    }
+    return first
   }
 
   /** The note this surface belongs to. */
