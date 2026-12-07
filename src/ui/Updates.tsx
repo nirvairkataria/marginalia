@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isDesktop } from '../lib/library/backends'
+import { isAndroidApp, isDesktop } from '../lib/library/backends'
 import { checkForUpdates, installUpdate, setUpdateState, startUpdateChecks, useUpdates } from '../lib/updates'
 
 /** Small bar at the bottom of the window when a new version is ready. */
@@ -22,7 +22,7 @@ export function UpdateBanner() {
       {s.phase === 'available' && (
         <div className="seg">
           <button className="primary" onClick={() => void installUpdate()}>
-            Restart to update
+            {isAndroidApp() ? 'Download' : 'Restart to update'}
           </button>
           <button onClick={() => setDismissed(s.next)}>Later</button>
         </div>
@@ -36,9 +36,9 @@ export function AboutSection() {
   const s = useUpdates()
   const current = s.current
   useEffect(() => {
-    if (isDesktop() && !current) void import('@tauri-apps/api/app').then(({ getVersion }) => getVersion().then((v) => setUpdateState({ current: v })))
+    if ((isDesktop() || isAndroidApp()) && !current) void import('@tauri-apps/api/app').then(({ getVersion }) => getVersion().then((v) => setUpdateState({ current: v })))
   }, [current])
-  if (!isDesktop()) return null
+  if (!isDesktop() && !isAndroidApp()) return null
   return (
     <section>
       <h3>About</h3>
@@ -47,7 +47,7 @@ export function AboutSection() {
         <div className="seg">
           {s.phase === 'available' ? (
             <button className="primary" onClick={() => void installUpdate()}>
-              Restart to update to {s.next}
+              {isAndroidApp() ? `Download version ${s.next}` : `Restart to update to ${s.next}`}
             </button>
           ) : (
             <button disabled={s.phase === 'checking' || s.phase === 'installing'} onClick={() => void checkForUpdates(true)}>

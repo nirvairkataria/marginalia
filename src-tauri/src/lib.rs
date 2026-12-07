@@ -8,6 +8,7 @@ pub fn run() {
     // Folders picked outside the home folder (e.g. another drive) stay accessible after restart
     .plugin(tauri_plugin_persisted_scope::init())
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_opener::init())
     .manage(hwstate())
     .invoke_handler(handlers())
     .setup(|app| {

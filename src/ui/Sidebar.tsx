@@ -1,3 +1,4 @@
+import { TEMPLATES } from '../editor/templates'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { chooseLibraryFolder, libraryAvailable, reconnectLibrary, syncNow, useLibrary } from '../lib/library/sync'
 import { useLibrarySync } from '../collab/library'
@@ -15,7 +16,7 @@ interface Props {
   notes: NoteMeta[]
   activeId: string | null
   onSelect: (id: string) => void
-  onCreate?: (folder: string) => void
+  onCreate?: (folder: string, template?: string) => void
   /** Viewer: open .marginalia files / a library .zip */
   onOpenFiles?: () => void
   onDelete: (note: NoteMeta) => void
@@ -56,6 +57,7 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState(loadCollapsed)
   const [editing, setEditing] = useState<{ mode: 'new' | 'rename'; path: string } | null>(null)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
   const [dragOver, setDragOver] = useState<string | null>(null)
   const [currentFolder, setCurrentFolder] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -283,9 +285,31 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
         </div>
       ) : (
         <div className="sidebar-actions">
-        <button className="new-note" onClick={() => onCreate?.(currentFolder)} title={currentFolder ? `New note in ${currentFolder}` : 'New note'}>
-          <span aria-hidden>＋</span> New note
-        </button>
+        <div className="new-note-group">
+          <button className="new-note" onClick={() => onCreate?.(currentFolder)} title={currentFolder ? `New note in ${currentFolder}` : 'New note'}>
+            <span aria-hidden>＋</span> New note
+          </button>
+          <button className={`new-note-more${templatesOpen ? ' active' : ''}`} title="New note from a template" aria-haspopup="menu" aria-expanded={templatesOpen} onClick={() => setTemplatesOpen((o) => !o)}>
+            ▾
+          </button>
+          {templatesOpen && (
+            <div className="template-menu" role="menu" onMouseLeave={() => setTemplatesOpen(false)}>
+              {TEMPLATES.map((t) => (
+                <button
+                  key={t.id}
+                  role="menuitem"
+                  onClick={() => {
+                    setTemplatesOpen(false)
+                    onCreate?.(currentFolder, t.id)
+                  }}
+                >
+                  <strong>{t.name}</strong>
+                  <small>{t.description}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button className="icon-action" title="New folder" onClick={() => (setCurrentFolder(''), setEditing({ mode: 'new', path: '' }))}>
           ⊞
         </button>

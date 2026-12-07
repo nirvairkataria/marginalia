@@ -7,7 +7,7 @@ import { PAPERS } from '../editor/pageView'
 import { updateSettings, useSettings } from '../lib/settings'
 
 /** The ⋯ menu at the top right of a note: export (and later, publish). */
-export function NoteMenu({ editor, doc, title, pageRef, onPublish, onShare }: { editor: Editor | null; doc: Y.Doc | null; title: string; pageRef: React.RefObject<HTMLDivElement | null>; onPublish?: () => void; onShare?: () => void }) {
+export function NoteMenu({ editor, doc, title, pageRef, onPublish, onShare, onHistory }: { editor: Editor | null; doc: Y.Doc | null; title: string; pageRef: React.RefObject<HTMLDivElement | null>; onPublish?: () => void; onShare?: () => void; onHistory?: () => void }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const settings = useSettings()
@@ -52,6 +52,18 @@ export function NoteMenu({ editor, doc, title, pageRef, onPublish, onShare }: { 
             >
               <strong>Share live…</strong>
               <small>Edit together in real time, with a link</small>
+            </button>
+          )}
+          {onHistory && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onHistory()
+              }}
+            >
+              <strong>Version history…</strong>
+              <small>See and restore earlier versions of this note</small>
             </button>
           )}
           {onPublish && (

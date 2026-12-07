@@ -9,6 +9,11 @@ import { usePageZoom } from './ui/usePageZoom'
 import { activeTool, useSettings } from './lib/settings'
 import { InkToolbar } from './ui/InkToolbar'
 import { NoteMenu } from './ui/NoteMenu'
+import { startInkSearch } from './inktext/indexer'
+import { TEMPLATES } from './editor/templates'
+import { VersionHistory } from './ui/VersionHistory'
+import { startVersioning } from './lib/versions'
+import { OutlinePanel } from './ui/OutlinePanel'
 import { PublishDialog } from './publish/PublishDialog'
 import { OutputPanel } from './ui/OutputPanel'
 import { SettingsDialog } from './ui/SettingsDialog'
@@ -76,6 +81,23 @@ export default function App() {
   const liveReady = useLiveReady(!!activeMeta?.share || libSync.on, ydoc, activeMeta?.share ? live : libLive)
   const viewOnly = isViewOnly(activeMeta)
   const [shareOpen, setShareOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  // Outline panel (headings and numbered equations), remembered on this device.
+  const [outlineOpen, setOutlineOpenState] = useState(() => {
+    try {
+      return localStorage.getItem('marginalia:outline') === '1'
+    } catch {
+      return false
+    }
+  })
+  const setOutlineOpen = (open: boolean) => {
+    setOutlineOpenState(open)
+    try {
+      localStorage.setItem('marginalia:outline', open ? '1' : '0')
+    } catch {
+      /* this session only */
+    }
+  }
   const inkTool = activeTool(settings)
 
   useEffect(() => {
@@ -84,6 +106,8 @@ export default function App() {
       if (!VIEWER) void startLibrary()
       startBackgroundLiveSync()
       startLibrarySync()
+      startInkSearch()
+      startVersioning()
     })
     // Opened from a share link (…/#join=…): join the note and show it.
     const join = () =>
@@ -181,7 +205,7 @@ export default function App() {
           setActiveId(id)
           if (window.innerWidth <= 720) setSidebarOpen(false) // phones: show the note
         }}
-        onCreate={VIEWER ? undefined : (folder) => setActiveId(createNote({ folder }).id)}
+        onCreate={VIEWER ? undefined : (folder, template) => setActiveId(createNote({ folder, ...(template ? { title: TEMPLATES.find((t) => t.id === template)?.title ?? 'Untitled', seed: `template:${template}` as const } : {}) }).id)}
         onOpenFiles={VIEWER ? openFiles : undefined}
         onImport={VIEWER ? undefined : (folder, files) => {
           const run = async (list: File[]) => {
@@ -215,6 +239,9 @@ export default function App() {
           <div className="note-top-right">
             {!VIEWER && !viewOnly && <RecordingButton doc={ydoc} />}
             {activeMeta?.share && <LivePresence provider={live} onClick={VIEWER ? undefined : () => setShareOpen(true)} />}
+            <button className={`outline-btn${outlineOpen ? ' active' : ''}`} title="Outline: headings and numbered equations" aria-pressed={outlineOpen} onClick={() => setOutlineOpen(!outlineOpen)}>
+              ☷
+            </button>
             <NoteMenu
               editor={editor}
               doc={ydoc}
@@ -222,8 +249,10 @@ export default function App() {
               pageRef={pageRef}
               onPublish={VIEWER ? undefined : () => setPublishOpen(true)}
               onShare={VIEWER ? undefined : () => setShareOpen(true)}
+              onHistory={VIEWER || viewOnly ? undefined : () => setHistoryOpen(true)}
             />
           </div>
+          {outlineOpen && editor && <OutlinePanel editor={editor} onClose={() => setOutlineOpen(false)} />}
           {Math.abs(userZoom - 1) > 0.01 && (
             <button className="zoom-pill" title="Back to 100% (Ctrl+0)" onClick={resetZoom}>
               {Math.round(userZoom * 100)}%
@@ -247,6 +276,7 @@ export default function App() {
       {!VIEWER && <UpdateBanner />}
       {!VIEWER && !viewOnly && <InkSelectionMenu />}
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {!VIEWER && <VersionHistory open={historyOpen} onClose={() => setHistoryOpen(false)} noteId={activeId} />}
       {!VIEWER && <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} note={activeMeta} live={live} onOpenSettings={() => (setShareOpen(false), setSettingsOpen(true))} />}
       {!VIEWER && <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} noteId={activeId} page={pageRef.current} doc={ydoc} />}
     </div>

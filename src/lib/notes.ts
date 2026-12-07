@@ -25,8 +25,12 @@ export interface NoteMeta {
   folder?: string
   /** Plain text of the note (truncated), for search. */
   text?: string
+  /** Handwritten words read from the note's ink (searchable handwriting) */
+  inkText?: string
+  /** Each line of handwriting already read: its key → the text (so it isn't read again) */
+  inkSeg?: Record<string, string>
   /** Set on the welcome note until its starter content has been inserted. */
-  seed?: 'welcome' | 'viewer'
+  seed?: 'welcome' | 'viewer' | `template:${string}`
   /** Created by the app and not edited yet (an untouched welcome note). */
   pristine?: boolean
   /** Published to the website: its address under notes/ and when it was last published. */
@@ -125,6 +129,8 @@ export async function deleteNote(id: string) {
   await persistence.whenSynced
   await persistence.clearData()
   doc.destroy()
+  // Its version history goes too.
+  void import('./versions').then((v) => v.deleteVersions(id)).catch(() => {})
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +207,21 @@ export interface SearchHit {
   score: number
 }
 
+/** Letters to change, add or remove to turn a into b. */
+function editDistance(a: string, b: string): number {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]
+    d[0] = i
+    for (let j = 1; j <= b.length; j++) {
+      const cur = d[j]
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1))
+      prev = cur
+    }
+  }
+  return d[b.length]
+}
+
 export function searchNotes(query: string): SearchHit[] {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!terms.length) return []
@@ -208,14 +229,25 @@ export function searchNotes(query: string): SearchHit[] {
   for (const note of notes.values()) {
     if (note.trashedAt) continue
     const title = note.title.toLowerCase()
-    const text = (note.text ?? '').toLowerCase()
+    // Typed text, then handwritten words (✎) read from the ink.
+    const text = `${note.text ?? ''}${note.inkText ? `\n✎ ${note.inkText}` : ''}`.toLowerCase()
     const folder = (note.folder ?? '').toLowerCase()
+    const inkWords = note.inkText ? note.inkText.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) : []
     let score = 0
     let ok = true
+    let fuzzy: string | null = null
     for (const t of terms) {
       const inTitle = title.includes(t)
-      const inText = text.includes(t)
+      let inText = text.includes(t)
       const inFolder = folder.includes(t)
+      // Handwriting is read with the odd letter wrong: a close handwritten word counts too.
+      if (!inText && t.length >= 4) {
+        const near = inkWords.find((w) => Math.abs(w.length - t.length) <= Math.floor(t.length / 4) && editDistance(w, t) <= Math.floor(t.length / 4))
+        if (near) {
+          inText = true
+          fuzzy ??= near
+        }
+      }
       if (!inTitle && !inText && !inFolder) {
         ok = false
         break
@@ -223,11 +255,11 @@ export function searchNotes(query: string): SearchHit[] {
       score += (inTitle ? 5 : 0) + (inFolder ? 2 : 0) + (inText ? 1 : 0)
     }
     if (!ok) continue
-    const first = terms.map((t) => text.indexOf(t)).filter((i) => i >= 0).sort((a, b) => a - b)[0]
+    const first = [...terms, ...(fuzzy ? [fuzzy] : [])].map((t) => text.indexOf(t)).filter((i) => i >= 0).sort((a, b) => a - b)[0]
     let snippet = ''
     if (first !== undefined) {
-      const raw = note.text ?? ''
-      const term = terms.find((t) => text.indexOf(t) === first)!
+      const raw = `${note.text ?? ''}${note.inkText ? `\n✎ ${note.inkText}` : ''}`
+      const term = [...terms, ...(fuzzy ? [fuzzy] : [])].find((t) => text.indexOf(t) === first)!
       const start = Math.max(0, first - 40)
       const end = Math.min(raw.length, first + term.length + 60)
       snippet = `${start > 0 ? '…' : ''}${raw.slice(start, first)}«${raw.slice(first, first + term.length)}»${raw.slice(first + term.length, end)}${end < raw.length ? '…' : ''}`.replace(/\s+/g, ' ')
