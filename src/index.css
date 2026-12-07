@@ -5031,3 +5031,14 @@ dialog.versions-dialog {
 .rec-del:hover {
   opacity: 1;
 }
+
+/* Typed text linked to a recording */
+.ProseMirror .rec-later {
+  opacity: 0.25;
+  transition: opacity 0.2s;
+}
+.audio-tap .ProseMirror .rec-text {
+  text-decoration: underline dotted color-mix(in srgb, var(--accent) 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
