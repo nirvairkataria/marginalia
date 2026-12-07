@@ -5,11 +5,12 @@ import type * as Y from 'yjs'
  * Audio recordings linked to ink (like a lecture recorded while you write).
  *
  *  - Record (🎙 at the top right): every stroke written meanwhile remembers
- *    when it was written in the recording (stroke.rec = { id, t }).
+ *    when it was written in the recording (stroke.rec = { id, t }), and so
+ *    does every word typed (editor/audioText.ts).
  *  - The audio is kept in the note (its assets, as for pictures), so it syncs
  *    and is in backups and version history. Opus, about 7 MB an hour.
- *  - Play: ink written later in the recording is faded, so the notes fill in
- *    as you listen. Tap ink (in "tap ink to hear" mode, or ▶ in the lasso
+ *  - Play: ink and text written later in the recording are faded, so the notes
+ *    fill in as you listen. Tap ink or text (in "tap to hear" mode, or ▶ in the lasso
  *    menu) to hear what was said when it was written.
  */
 
@@ -173,7 +174,11 @@ export function stopPlayback() {
   set({ playing: null, paused: true, time: 0 })
 }
 
-export const setTapToHear = (on: boolean) => set({ tapToHear: on })
+export const setTapToHear = (on: boolean) => {
+  // Shows which text can be tapped (dotted underline).
+  document.documentElement.classList.toggle('audio-tap', on)
+  set({ tapToHear: on })
+}
 
 /**
  * While a recording plays: is this stroke written later than where playback is?

@@ -4,6 +4,7 @@ import { handleLatexPaste } from './pasteLatex'
 import { PageBreak } from './pageBreak'
 import { PageView } from './pageView'
 import { Sections } from './sections'
+import { RecStamp } from './audioText'
 import { EqRef, EquationNumbers } from './eqNumbers'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type { LiveProvider } from '../collab/provider'
@@ -61,6 +62,7 @@ export function contentExtensions(doc: Y.Doc | null): AnyExtension[] {
     ImageBlock.configure({ doc }),
     PdfPage.configure({ doc }),
     BlockIds,
+    RecStamp.configure({ doc }),
   ]
 }
 

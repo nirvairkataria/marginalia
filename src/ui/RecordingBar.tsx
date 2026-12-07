@@ -78,7 +78,7 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
       <button
         className={`note-menu-btn rec-btn${recording ? ' is-recording' : ''}`}
         onClick={() => setOpen((o) => !o)}
-        title={recording ? 'Recording… (click for controls)' : 'Record audio linked to your ink'}
+        title={recording ? 'Recording… (click for controls)' : 'Record audio linked to your notes'}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
@@ -102,7 +102,7 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
                 ● Record
               </button>
             )}
-            <span className="rec-hint">{recording ? 'Ink you write now is linked to this moment.' : audio.recording ? 'Recording in another note.' : 'Ink written while recording links to the audio.'}</span>
+            <span className="rec-hint">{recording ? 'Ink and text you write now are linked to this moment.' : audio.recording ? 'Recording in another note.' : 'Ink and text written while recording link to the audio.'}</span>
           </div>
           {audio.error && <div className="rec-error">{audio.error}</div>}
           {current && (
@@ -131,7 +131,7 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
             <>
               <label className="rec-toggle">
                 <input type="checkbox" checked={audio.tapToHear} onChange={(e) => setTapToHear(e.target.checked)} />
-                Tap ink to hear it (plays from when it was written)
+                Tap ink or text to hear it (plays from when it was written)
               </label>
               <ul className="rec-list">
                 {list.map((r, i) => (
