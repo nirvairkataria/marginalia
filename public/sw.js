@@ -5,8 +5,9 @@
  *   even ones not used yet.
  * - Requests go to the network first and fall back to the cache, so an
  *   installed app always gets updates when online and still opens offline.
- * - Python packages (numpy, sympy…) come from a versioned CDN: cached the first
- *   time they're used, then served from the cache.
+ * - Python packages (numpy, sympy…) and the other languages' runtimes (R, Ruby,
+ *   PHP, C/C++) come from versioned CDN paths: cached the first time they're
+ *   used, then served from the cache.
  * - The handwriting engine (ort/, up to 45 MB) is only downloaded once handwriting
  *   is set up, then kept in a cache of its own until the engine's version changes
  *   (not re-downloaded with every app update).
@@ -21,6 +22,8 @@ const CACHE = `${APP}-${BUILD}`
 const PACKAGES = 'marginalia-pyodide-packages'
 const ORT_CACHE = `marginalia-ort-${ORT_VERSION}`
 const PACKAGE_HOST = 'https://cdn.jsdelivr.net/pyodide/'
+/* Language runtimes (R, Ruby, PHP, C/C++) from the npm CDN, always at a fixed version (name@1.2.3). */
+const RUNTIME = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@[^/]+\/)?[^/@]+@[0-9][^/]*\//
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -76,7 +79,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET') return
   // Python packages: versioned and never change, so cache first.
-  if (req.url.startsWith(PACKAGE_HOST)) {
+  if (req.url.startsWith(PACKAGE_HOST) || RUNTIME.test(req.url)) {
     e.respondWith(
       caches.open(PACKAGES).then(async (cache) => {
         const hit = await cache.match(req)
