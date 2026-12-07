@@ -3,6 +3,7 @@ import type * as Y from 'yjs'
 import { isDesktop } from '../lib/library/backends'
 import { getNote, useNotes } from '../lib/notes'
 import { updateSettings, useSettings, type SiteSettings } from '../lib/settings'
+import { listRecordings, recordingsOf, setRecordingPublished } from '../audio/recordings'
 import { noteUrl, publishNote, unpublishNote } from './publish'
 import { getGitHubToken, githubTarget, setGitHubToken } from './targets'
 
@@ -114,6 +115,7 @@ export function PublishDialog({ open, onClose, noteId, page, doc }: { open: bool
                 )}
               </div>
             </div>
+            {doc && <PublishRecordings doc={doc} published={!!meta.publish} />}
             <p className="setting-hint">Publishing makes a web page that looks exactly like the note (maths, code, graphs, drawings and ink). Only notes you publish are on the site; folders become sections of the home page.</p>
             {busy && (
               <p className="publish-msg">
@@ -228,5 +230,39 @@ export function PublishDialog({ open, onClose, noteId, page, doc }: { open: bool
         </section>
       </div>
     </dialog>
+  )
+}
+
+/** Which of the note's audio recordings go on the website (none unless you choose). */
+function PublishRecordings({ doc, published }: { doc: Y.Doc; published: boolean }) {
+  const [, setVersion] = useState(0)
+  useEffect(() => {
+    const map = recordingsOf(doc)
+    const update = () => setVersion((v) => v + 1)
+    map.observe(update)
+    return () => map.unobserve(update)
+  }, [doc])
+  const recs = listRecordings(doc)
+  if (!recs.length) return null
+  const mins = (ms: number) => Math.max(1, Math.round(ms / 60000))
+  return (
+    <div className="publish-recs">
+      <strong>Recordings</strong>
+      {recs.map((r, i) => (
+        <label key={r.id}>
+          <input type="checkbox" checked={!!r.published} onChange={(e) => setRecordingPublished(doc, r.id, e.target.checked)} />
+          <span>
+            Recording {i + 1}
+            <small>
+              {new Date(r.startedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {mins(r.duration)} min · about {Math.max(0.1, Math.round((r.duration / 3_600_000) * 7 * 10) / 10)} MB
+            </small>
+          </span>
+        </label>
+      ))}
+      <small className="setting-hint">
+        Ticked recordings go on the page with a player, and visitors can tap your notes to hear what was being said. Unticked ones are left out completely.
+        {published ? ' Changes apply when you press Update.' : ''}
+      </small>
+    </div>
   )
 }

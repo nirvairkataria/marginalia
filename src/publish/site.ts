@@ -1,8 +1,13 @@
 import katexPkg from 'katex/package.json'
+import openSansPkg from '@fontsource-variable/open-sans/package.json'
+import cascadiaPkg from '@fontsource/cascadia-code/package.json'
+import gelasioPkg from '@fontsource/gelasio/package.json'
 import { snapshotPage } from '../export/print'
 import type { NoteMeta } from '../lib/notes'
 import type { SiteSettings } from '../lib/settings'
 import type * as Y from 'yjs'
+import { listRecordings, type Recording } from '../audio/recordings'
+import { inkSurfacesIn } from '../ink/input'
 
 /**
  * Static website generation. A published note is a snapshot of exactly what
@@ -41,6 +46,11 @@ export function uniqueSlug(title: string, taken: Set<string>): string {
 }
 
 const KATEX_CDN = `https://cdn.jsdelivr.net/npm/katex@${katexPkg.version}/dist`
+const FONT_CDN: Record<string, string> = {
+  'open-sans': `https://cdn.jsdelivr.net/npm/@fontsource-variable/open-sans@${openSansPkg.version}`,
+  'cascadia-code': `https://cdn.jsdelivr.net/npm/@fontsource/cascadia-code@${cascadiaPkg.version}`,
+  gelasio: `https://cdn.jsdelivr.net/npm/@fontsource/gelasio@${gelasioPkg.version}`,
+}
 
 /** The app's CSS (including CodeMirror's generated classes), with KaTeX fonts pointing at a CDN. */
 export function collectCss(): string {
@@ -58,6 +68,8 @@ export function collectCss(): string {
   return out
     .join('\n')
     .replace(/url\(["']?[^)"']*?(KaTeX_[\w-]+\.(?:woff2|woff|ttf))["']?\)/g, `url(${KATEX_CDN}/fonts/$1)`)
+    // The app's bundled fonts (so the page looks the same as in the app) come from a CDN too.
+    .replace(/url\(["']?[^)"']*?\/((open-sans|cascadia-code|gelasio)-[a-z0-9-]+?-(?:normal|italic))(?:-[\w-]{8})?\.(woff2|woff)["']?\)/g, (_m, file: string, family: string, ext: string) => `url(${FONT_CDN[family]}/files/${file}.${ext})`)
     .concat(SITE_CSS)
 }
 
@@ -80,6 +92,11 @@ body.site { overflow: auto !important; background: var(--desk); margin: 0; }
 .site-index a.note:hover { border-color: var(--accent); }
 .site-index a.note strong { display: block; font-size: 16px; }
 .site-index a.note span { display: block; color: var(--ink-faint); font-size: 13px; margin-top: 3px; }
+.site-audio { position: sticky; top: 0; z-index: 5; max-width: 816px; margin: 0 auto 10px; padding: 10px 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; font: 13px var(--font-ui); color: var(--ink); display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; }
+.site-audio-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.site-audio-row span { color: var(--ink-soft); }
+.site-audio audio { flex: 1; min-width: 220px; height: 36px; }
+.site-audio label { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); cursor: pointer; }
 `
 
 /** Scales the fixed-width page down on phones. */
@@ -112,11 +129,78 @@ async function canvasPng(c: HTMLCanvasElement): Promise<Uint8Array | null> {
 
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' }
 
+const AUDIO_EXT: Record<string, string> = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3' }
+
+const clock = (ms: number) => {
+  const s = Math.round(ms / 1000)
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** Ink linked to these recordings, as rectangles in page coordinates: [left, top, right, bottom, recording, ms]. */
+function inkHotspots(page: HTMLElement, ids: Set<string>): [number, number, number, number, string, number][] {
+  const r = page.getBoundingClientRect()
+  const z = page.offsetWidth ? r.width / page.offsetWidth : 1
+  const round = (v: number) => Math.round(v * 10) / 10
+  return inkSurfacesIn(page).flatMap((s) =>
+    s
+      .linkedBoxes()
+      .filter((b) => ids.has(b.id))
+      .map((b) => [round((b.left - r.left) / z), round((b.top - r.top) / z), round((b.right - r.left) / z), round((b.bottom - r.top) / z), b.id, Math.round(b.t)] as [number, number, number, number, string, number]),
+  )
+}
+
+/**
+ * Recordings you chose to publish: a player above the note, and "tap the notes
+ * to hear them" (typed words and ink play from when they were written).
+ */
+const AUDIO_SCRIPT = `<script>(function(){var D=JSON.parse(document.getElementById('rec-data').textContent),A={},tap=document.getElementById('rec-tap');
+document.querySelectorAll('audio[data-rec-audio]').forEach(function(a){A[a.dataset.recAudio]=a;a.addEventListener('play',function(){for(var k in A)if(A[k]!==a)A[k].pause()})});
+function sync(){document.documentElement.classList.toggle('audio-tap',tap.checked)}tap.addEventListener('change',sync);sync();
+function play(id,t){var a=A[id];if(!a)return;a.currentTime=Math.max(0,(t-1500)/1000);a.play()}
+document.addEventListener('click',function(e){if(!tap.checked)return;var p=document.querySelector('.page');if(!p||!p.contains(e.target))return;
+var w=e.target.closest('[data-rec]');if(w&&A[w.dataset.rec]){play(w.dataset.rec,+w.dataset.recT);return}
+var r=p.getBoundingClientRect(),z=r.width/p.offsetWidth||1,x=(e.clientX-r.left)/z,y=(e.clientY-r.top)/z,best=null,area=1/0;
+D.ink.forEach(function(b){var s=(b[2]-b[0])*(b[3]-b[1]);if(x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]&&s<area){best=b;area=s}});if(best)play(best[4],best[5])})})()</script>`
+
+function audioSection(recs: { rec: Recording; file: string }[], ink: unknown[]): string {
+  const rows = recs
+    .map(
+      ({ rec, file }, i) =>
+        `<div class="site-audio-row"><span>🎧 ${recs.length > 1 ? `Recording ${i + 1} · ` : ''}${esc(new Date(rec.startedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }))} · ${clock(rec.duration)}</span><audio controls preload="metadata" src="${file}" data-rec-audio="${esc(rec.id)}"></audio></div>`,
+    )
+    .join('')
+  const data = JSON.stringify({ ink }).replace(/</g, '\\u003c')
+  return `<section class="site-audio" aria-label="Recordings">${rows}<label><input type="checkbox" id="rec-tap" checked> Tap the notes to hear what was being said when they were written</label></section>\n<script type="application/json" id="rec-data">${data}</script>`
+}
+
 /** The files for one published note. */
 export async function buildNotePage(page: HTMLElement, doc: Y.Doc, meta: NoteMeta, slug: string, site: SiteSettings): Promise<SiteFile[]> {
-  const clone = await snapshotPage(page, doc)
   const files: SiteFile[] = []
   const dir = `notes/${slug}/`
+  // Only the recordings you chose to publish (and whose audio is on this device).
+  const assets = doc.getMap<Uint8Array>('assets')
+  const recs = listRecordings(doc).filter((r) => r.published && assets.get(r.id))
+  const ids = new Set(recs.map((r) => r.id))
+  let ink: ReturnType<typeof inkHotspots> = []
+  const clone = await snapshotPage(page, doc, () => {
+    if (ids.size) ink = inkHotspots(page, ids)
+  })
+  // Typed text linked to recordings left out: drop the link.
+  clone.querySelectorAll<HTMLElement>('[data-rec]').forEach((el) => {
+    el.classList.remove('rec-later')
+    if (ids.has(el.dataset.rec ?? '')) return
+    el.removeAttribute('data-rec')
+    el.removeAttribute('data-rec-t')
+    el.classList.remove('rec-text')
+  })
+  const published = recs.map((rec, i) => {
+    const type = (doc.getMap<string>('assetTypes').get(rec.id) ?? rec.mime ?? 'audio/webm').split(';')[0]
+    const file = `recording-${i + 1}.${AUDIO_EXT[type] ?? 'webm'}`
+    files.push({ path: dir + file, data: assets.get(rec.id)! })
+    return { rec, file }
+  })
 
   // Canvas bitmaps (drawings, PDF pages, ink layers) → PNG files
   let n = 0
@@ -150,7 +234,8 @@ export async function buildNotePage(page: HTMLElement, doc: Y.Doc, meta: NoteMet
   clone.removeAttribute('style')
 
   const date = new Date(meta.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
-  const body = `<main class="site-main">${clone.outerHTML}</main>\n<p class="site-meta">${meta.folder ? `${esc(meta.folder)} · ` : ''}Updated ${esc(date)}</p>`
+  const audio = published.length ? audioSection(published, ink) : ''
+  const body = `<main class="site-main">${audio}${clone.outerHTML}</main>\n<p class="site-meta">${meta.folder ? `${esc(meta.folder)} · ` : ''}Updated ${esc(date)}</p>${published.length ? AUDIO_SCRIPT : ''}`
   files.push({ path: dir + 'index.html', data: shell({ title: `${meta.title} · ${site.title}`, siteTitle: site.title, css: 'assets/marginalia.css', body, root: '../../', crumb: meta.folder || undefined }) })
   return files
 }

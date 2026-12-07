@@ -5045,3 +5045,25 @@ dialog.versions-dialog {
 .rec-btn.is-elsewhere .rec-dot {
   background: var(--accent);
 }
+.publish-recs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+.publish-recs label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.publish-recs label span {
+  display: flex;
+  flex-direction: column;
+}
+.publish-recs label small {
+  color: var(--ink-faint);
+}

@@ -28,6 +28,8 @@ export interface Recording {
    */
   live?: boolean
   seenAt?: number
+  /** Included when the note is published to your website (off unless you choose it) */
+  published?: boolean
 }
 
 interface AudioState {
@@ -238,6 +240,11 @@ export const setTapToHear = (on: boolean) => {
 export function notYetWritten(rec: { id: string; t: number } | undefined): boolean {
   const p = state.playing
   return !!rec && !!p && rec.id === p.id && rec.t > state.time
+}
+
+export function setRecordingPublished(doc: Y.Doc, id: string, published: boolean) {
+  const r = recordingsOf(doc).get(id)
+  if (r) recordingsOf(doc).set(id, { ...r, published })
 }
 
 export function deleteRecording(doc: Y.Doc, id: string) {

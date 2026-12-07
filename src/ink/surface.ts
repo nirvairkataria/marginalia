@@ -688,6 +688,21 @@ export class InkSurface {
     return hits.at(-1) ?? null
   }
 
+  /** Ink linked to a recording, as screen rectangles (publishing: tap ink to hear it on the website). */
+  linkedBoxes(): { left: number; top: number; right: number; bottom: number; id: string; t: number }[] {
+    const link = strokeLinker(this.opts.doc)
+    return this.shownStrokes().flatMap((s) => {
+      const rec = link(s)
+      if (!rec) return []
+      const b = strokeBox(s)
+      const { dx, dy } = this.offset(s)
+      const pad = s.width / 2 + 4
+      const a = this.toClient(b.minX + dx - pad, b.minY + dy - pad)
+      const z = this.toClient(b.maxX + dx + pad, b.maxY + dy + pad)
+      return [{ left: a.x, top: a.y, right: z.x, bottom: z.y, ...rec }]
+    })
+  }
+
   /** Where in a recording strokes were written (a stroke linked by time to another device's recording too). */
   recordingOf(strokes: Stroke[]): { id: string; t: number } | null {
     const link = strokeLinker(this.opts.doc)

@@ -42,9 +42,13 @@ function inkSvg(strokes: Stroke[], dx: number, dy: number, width: number): SVGSV
  * A static copy of the page with page ink redrawn inside the blocks it's
  * anchored to. Shared by PDF export and website publishing.
  */
-export function snapshotPage(page: HTMLElement, doc: Y.Doc): Promise<HTMLElement> {
+export function snapshotPage(page: HTMLElement, doc: Y.Doc, during?: () => void): Promise<HTMLElement> {
   // Folded sections are only hidden on screen: exports include everything.
-  return withAllSections(() => snapshot(page, doc))
+  // `during` runs while everything is shown, before the copy (e.g. to measure ink).
+  return withAllSections(() => {
+    during?.()
+    return snapshot(page, doc)
+  })
 }
 
 async function snapshot(page: HTMLElement, doc: Y.Doc): Promise<HTMLElement> {
