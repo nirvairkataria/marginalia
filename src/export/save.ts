@@ -1,9 +1,12 @@
-import { isDesktop } from '../lib/library/backends'
+import { isTauri } from '../lib/library/backends'
 
-/** Save bytes to a file: a Save dialog on the desktop app, a download in the browser. */
+/**
+ * Save bytes to a file: a Save dialog in the apps (desktop and Android; Android's
+ * web view ignores browser downloads), a download in the browser.
+ */
 export async function saveFile(name: string, data: Uint8Array | string, filter: { name: string; extensions: string[] }): Promise<boolean> {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data
-  if (isDesktop()) {
+  if (isTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog')
     const { writeFile } = await import('@tauri-apps/plugin-fs')
     const path = await save({ defaultPath: name, filters: [filter] })

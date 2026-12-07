@@ -9,6 +9,7 @@ import { usePageZoom } from './ui/usePageZoom'
 import { activeTool, useSettings } from './lib/settings'
 import { InkToolbar } from './ui/InkToolbar'
 import { NoteMenu } from './ui/NoteMenu'
+import { TEMPLATES } from './editor/templates'
 import { VersionHistory } from './ui/VersionHistory'
 import { startVersioning } from './lib/versions'
 import { OutlinePanel } from './ui/OutlinePanel'
@@ -201,7 +202,7 @@ export default function App() {
           setActiveId(id)
           if (window.innerWidth <= 720) setSidebarOpen(false) // phones: show the note
         }}
-        onCreate={VIEWER ? undefined : (folder) => setActiveId(createNote({ folder }).id)}
+        onCreate={VIEWER ? undefined : (folder, template) => setActiveId(createNote({ folder, ...(template ? { title: TEMPLATES.find((t) => t.id === template)?.title ?? 'Untitled', seed: `template:${template}` as const } : {}) }).id)}
         onOpenFiles={VIEWER ? openFiles : undefined}
         onImport={VIEWER ? undefined : (folder, files) => {
           const run = async (list: File[]) => {

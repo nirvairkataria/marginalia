@@ -9,6 +9,7 @@ import { editorExtensions } from './extensions'
 import type { LiveProvider } from '../collab/provider'
 import { VIEWER } from '../lib/mode'
 import { VIEWER_HTML, WELCOME_HTML } from './welcome'
+import { templateHtml } from './templates'
 
 function deriveTitle(editor: Editor): string {
   let title = ''
@@ -38,7 +39,7 @@ export function NoteEditor({ noteId, ydoc, onReady, live, readOnly }: { noteId: 
         const meta = getNote(noteId)
         if (meta?.seed && editor.isEmpty) {
           seeding.current = true
-          editor.commands.setContent(meta.seed === 'viewer' ? VIEWER_HTML : WELCOME_HTML)
+          editor.commands.setContent(meta.seed === 'viewer' ? VIEWER_HTML : meta.seed.startsWith('template:') ? templateHtml(meta.seed.slice(9)) : WELCOME_HTML)
           seeding.current = false
         }
         if (meta?.seed) updateNote(noteId, { seed: undefined })
