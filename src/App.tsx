@@ -9,6 +9,8 @@ import { usePageZoom } from './ui/usePageZoom'
 import { activeTool, useSettings } from './lib/settings'
 import { InkToolbar } from './ui/InkToolbar'
 import { NoteMenu } from './ui/NoteMenu'
+import { VersionHistory } from './ui/VersionHistory'
+import { startVersioning } from './lib/versions'
 import { OutlinePanel } from './ui/OutlinePanel'
 import { PublishDialog } from './publish/PublishDialog'
 import { OutputPanel } from './ui/OutputPanel'
@@ -76,6 +78,7 @@ export default function App() {
   const liveReady = useLiveReady(!!activeMeta?.share || libSync.on, ydoc, activeMeta?.share ? live : libLive)
   const viewOnly = isViewOnly(activeMeta)
   const [shareOpen, setShareOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   // Outline panel (headings and numbered equations), remembered on this device.
   const [outlineOpen, setOutlineOpenState] = useState(() => {
     try {
@@ -100,6 +103,7 @@ export default function App() {
       if (!VIEWER) void startLibrary()
       startBackgroundLiveSync()
       startLibrarySync()
+      startVersioning()
     })
     // Opened from a share link (…/#join=…): join the note and show it.
     const join = () =>
@@ -240,6 +244,7 @@ export default function App() {
               pageRef={pageRef}
               onPublish={VIEWER ? undefined : () => setPublishOpen(true)}
               onShare={VIEWER ? undefined : () => setShareOpen(true)}
+              onHistory={VIEWER || viewOnly ? undefined : () => setHistoryOpen(true)}
             />
           </div>
           {outlineOpen && editor && <OutlinePanel editor={editor} onClose={() => setOutlineOpen(false)} />}
@@ -266,6 +271,7 @@ export default function App() {
       {!VIEWER && <UpdateBanner />}
       {!VIEWER && !viewOnly && <InkSelectionMenu />}
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {!VIEWER && <VersionHistory open={historyOpen} onClose={() => setHistoryOpen(false)} noteId={activeId} />}
       {!VIEWER && <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} note={activeMeta} live={live} onOpenSettings={() => (setShareOpen(false), setSettingsOpen(true))} />}
       {!VIEWER && <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} noteId={activeId} page={pageRef.current} doc={ydoc} />}
     </div>
