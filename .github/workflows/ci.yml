@@ -99,6 +99,9 @@ jobs:
           npx tauri android init --ci
           npx tauri icon src-tauri/app-icon.png
           cp src-tauri/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/dev/marginalia/app/MainActivity.kt
+          # Audio recording linked to ink: the WebView asks for the microphone when you press Record.
+          sed -i 's|<uses-permission android:name="android.permission.INTERNET" */>|&\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />|' src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -q RECORD_AUDIO src-tauri/gen/android/app/src/main/AndroidManifest.xml
           # The native handwriting engine (ONNX Runtime) needs Android's shared C++ runtime in the APK.
           mkdir -p src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a
           cp "$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a/

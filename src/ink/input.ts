@@ -1,3 +1,4 @@
+import { getAudioState, playFrom } from '../audio/recordings'
 import { isAndroidApp, isDesktop } from '../lib/library/backends'
 import { activeTool, getSettings, updateSettings, type PenButtonAction } from '../lib/settings'
 import { setPasteSurfaceResolver } from './clipboard'
@@ -286,6 +287,18 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     hardwareHover(e)
     if (e.pointerType === 'pen') penNear(e)
     if ((e.target as HTMLElement).closest('[data-ink-ignore]')) return
+    // "Tap ink to hear": a tap on ink written during a recording plays it from there.
+    if (getAudioState().tapToHear && !hardwareTool(e)) {
+      const surface = canvasSurfaceAt(e.clientX, e.clientY) ?? pageSurface()
+      const hit = surface?.recordedStrokeAt(e)
+      if (surface && hit?.rec) {
+        e.preventDefault()
+        e.stopPropagation()
+        suppressClick = true
+        void playFrom(surface.doc(), hit.rec.id, hit.rec.t)
+        return
+      }
+    }
     const s = getSettings()
     if (e.pointerType === 'touch') {
       if (!s.touchDraws || !activeTool(s)) return

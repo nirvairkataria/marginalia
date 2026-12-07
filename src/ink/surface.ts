@@ -17,6 +17,7 @@ import {
 } from './render'
 import { INK_ORIGIN, type Stroke, type ToolPreset } from './types'
 import { isClosedLoop, isScratch, loopPolygon, scratchArea, snapShape } from './gestures'
+import { getAudioState, notYetWritten, onAudioChange, recordingStamp } from '../audio/recordings'
 import { addInkScope, breakUndoGroup, onAfterUndo, syncUndoScope } from './undo'
 
 /**
@@ -140,6 +141,7 @@ export class InkSurface {
   private frame = 0
   private liveFrame = 0
   private unsubscribe: () => void
+  private offAudio: () => void
   private onMapChange = () => this.requestRender()
   private seq = 0
 
@@ -151,6 +153,16 @@ export class InkSurface {
     this.map.observe(this.onMapChange)
     addInkScope(this.map as Y.Map<unknown>)
     this.unsubscribe = subscribeSettings(() => this.requestRender())
+    // Playback position moved: fading changes.
+    let lastAudio = ''
+    this.offAudio = onAudioChange(() => {
+      const a = getAudioState()
+      const key = a.playing ? `${a.playing.id}:${Math.round(a.time / 100)}` : ''
+      if (key !== lastAudio) {
+        lastAudio = key
+        this.requestRender()
+      }
+    })
     this.requestRender()
   }
 
@@ -159,6 +171,7 @@ export class InkSurface {
     cancelAnimationFrame(this.liveFrame)
     this.map.unobserve(this.onMapChange)
     this.unsubscribe()
+    this.offAudio()
     if (surfaceWithSelection === this) surfaceWithSelection = null
   }
 
@@ -224,7 +237,10 @@ export class InkSurface {
     const view = this.view()
     this.opts.onViewport?.(view.top, view.height)
     const adapt = (getSettings().adaptInkToDark && this.opts.adaptToDark !== false)
-    const strokes = this.sorted().filter((s) => !this.hidden.has(s.id))
+    // While a recording plays, ink written later in it is faded (the notes fill in as you listen).
+    const strokes = this.sorted()
+      .filter((s) => !this.hidden.has(s.id))
+      .map((s) => (notYetWritten(s.rec) ? { ...s, opacity: s.opacity * 0.18 } : s))
     if (this.opts.under) {
       const under = prepareCanvas(this.opts.under, view)
       const main = prepareCanvas(this.opts.main, view)
@@ -543,7 +559,8 @@ export class InkSurface {
       // one undo cancels the gesture and leaves the stroke (and brings back anything erased).
       if (gesture) breakUndoGroup()
       const base = this.draftStroke(tool, pts, m.sim)
-      const stroke = this.place({ ...base, id: this.newId(), z: this.nextZ() }, pts)
+      const rec = recordingStamp(this.opts.doc)
+      const stroke = this.place({ ...base, id: this.newId(), z: this.nextZ(), ...(rec ? { rec } : {}) }, pts)
       this.tx(() => this.map.set(stroke.id, stroke))
       if (gesture) {
         breakUndoGroup()
@@ -654,6 +671,23 @@ export class InkSurface {
   }
 
   /** Is the pointer on the selection box or its resize handle? */
+  /** The topmost stroke written during a recording under a screen point (tap ink to hear). */
+  recordedStrokeAt(e: { clientX: number; clientY: number }): Stroke | null {
+    const { x, y } = this.toSurface(e)
+    const r = 12 / this.opts.zoom()
+    const hits = this.shownStrokes().filter((s) => {
+      if (!s.rec) return false
+      const { dx, dy } = this.offset(s)
+      return strokeHitsCircle(s, x - dx, y - dy, r)
+    })
+    return hits.at(-1) ?? null
+  }
+
+  /** The note this surface belongs to. */
+  doc() {
+    return this.opts.doc
+  }
+
   hitsSelection(e: { clientX: number; clientY: number }): boolean {
     const box = this.selectionBox()
     if (!box) return false

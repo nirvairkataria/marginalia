@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { playFrom } from '../audio/recordings'
 import { copyInkSelection } from '../ink/clipboard'
 import { onInkSelectionChange, selectionSurface } from '../ink/surface'
 import { adaptColor } from '../ink/render'
@@ -18,6 +19,8 @@ interface Summary {
   width: number | null
   opacity: number | null
   hasHighlighter: boolean
+  /** Earliest moment in a recording when the selection was written */
+  rec: { id: string; t: number } | null
 }
 
 function summarize(): Summary | null {
@@ -31,6 +34,7 @@ function summarize(): Summary | null {
     width: same((s) => s.width),
     opacity: same((s) => s.opacity),
     hasHighlighter: strokes.some((s) => s.kind === 'highlighter'),
+    rec: strokes.reduce<Summary['rec']>((a, s) => (s.rec && (!a || s.rec.t < a.t) ? s.rec : a), null),
   }
 }
 
@@ -114,6 +118,18 @@ export function InkSelectionMenu() {
         </button>
       )}
       <span className="tb-sep" />
+      {sum.rec && (
+        <button
+          className="ink-sel-btn"
+          title="Hear what was said when this was written"
+          onClick={() => {
+            const s = sel()
+            if (s && sum.rec) void playFrom(s.doc(), sum.rec.id, sum.rec.t)
+          }}
+        >
+          ▶ Play
+        </button>
+      )}
       <button className="ink-sel-btn" title="Cut (Ctrl+X)" onClick={() => copyInkSelection('cut')}>
         Cut
       </button>
