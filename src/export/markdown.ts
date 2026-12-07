@@ -1,5 +1,6 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import { stepsToMarkdown } from '../editor/mathSteps'
+import { equationNumbers } from '../editor/eqNumbers'
 import { zipSync } from 'fflate'
 import type * as Y from 'yjs'
 import { getAsset } from '../editor/assets'
@@ -41,6 +42,7 @@ function inline(nodes: JSONContent[] | undefined): string {
     .map((n) => {
       if (n.type === 'hardBreak') return '  \n'
       if (n.type === 'inlineMath') return `$${n.attrs?.latex ?? ''}$`
+      if (n.type === 'eqRef') return `(${eqNums.get(n.attrs?.target) ?? '?'})`
       if (n.type !== 'text') return ''
       const marks = n.marks ?? []
       const has = (t: string) => marks.some((m) => m.type === t)
@@ -92,7 +94,7 @@ async function block(n: JSONContent, ctx: Ctx): Promise<string> {
     case 'codeBlock':
       return `\`\`\`${a.language ?? ''}\n${(n.content ?? []).map((t) => t.text ?? '').join('')}\n\`\`\``
     case 'blockMath':
-      return `$$\n${a.latex ?? ''}\n$$`
+      return `$$\n${a.latex ?? ''}${a.numbered && a.bid && eqNums.get(a.bid) ? ` \\tag{${eqNums.get(a.bid)}}` : ''}\n$$`
     case 'mathSteps':
       return stepsToMarkdown(a.rows, a.brackets ?? 'paren')
     case 'pageBreak':
@@ -170,6 +172,8 @@ async function block(n: JSONContent, ctx: Ctx): Promise<string> {
 
 /** Heading block id → its Markdown anchor (GitHub style), for links to sections. */
 let sectionSlugs = new Map<string, string>()
+/** Numbered equations: block id → number (for \tag and references) */
+let eqNums = new Map<string, number>()
 function headingSlugs(nodes: JSONContent[]): Map<string, string> {
   const out = new Map<string, string>()
   const used = new Map<string, number>()
@@ -187,6 +191,7 @@ function headingSlugs(nodes: JSONContent[]): Map<string, string> {
 export async function noteToMarkdown(editor: Editor, doc: Y.Doc): Promise<{ markdown: string; files: Record<string, Uint8Array> }> {
   const ctx: Ctx = { doc, editor, files: {}, n: {} }
   sectionSlugs = headingSlugs(editor.getJSON().content ?? [])
+  eqNums = equationNumbers(editor.state.doc)
   const parts: string[] = []
   for (const n of editor.getJSON().content ?? []) {
     const md = await block(n, ctx)

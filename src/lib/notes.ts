@@ -125,6 +125,8 @@ export async function deleteNote(id: string) {
   await persistence.whenSynced
   await persistence.clearData()
   doc.destroy()
+  // Its version history goes too.
+  void import('./versions').then((v) => v.deleteVersions(id)).catch(() => {})
 }
 
 // ---------------------------------------------------------------------------
