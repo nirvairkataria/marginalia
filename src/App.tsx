@@ -28,6 +28,7 @@ import { ShareDialog } from './collab/ShareDialog'
 import { closeCanvasFullscreen } from './editor/canvasFullscreen'
 import { VIEWER } from './lib/mode'
 import { InkSelectionMenu } from './ui/InkSelectionMenu'
+import { RecordingButton } from './ui/RecordingBar'
 import { TextBar } from './ui/TextBar'
 import { UpdateBanner } from './ui/Updates'
 import { createNote, ensureFirstNote, trashNote, useNoteDoc, useNotes, type NoteMeta } from './lib/notes'
@@ -236,6 +237,7 @@ export default function App() {
           {!VIEWER && !viewOnly && <InkToolbar onInsertCanvas={insertCanvas} />}
           {!VIEWER && !viewOnly && !inkTool && editor && <TextBar editor={editor} position={settings.toolbarPosition} />}
           <div className="note-top-right">
+            {!VIEWER && !viewOnly && <RecordingButton doc={ydoc} />}
             {activeMeta?.share && <LivePresence provider={live} onClick={VIEWER ? undefined : () => setShareOpen(true)} />}
             <button className={`outline-btn${outlineOpen ? ' active' : ''}`} title="Outline: headings and numbered equations" aria-pressed={outlineOpen} onClick={() => setOutlineOpen(!outlineOpen)}>
               ☷

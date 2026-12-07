@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState } from 'react'
+import type * as Y from 'yjs'
+import {
+  deleteRecording,
+  listRecordings,
+  playFrom,
+  recordingsOf,
+  seek,
+  setTapToHear,
+  startRecording,
+  stopPlayback,
+  stopRecording,
+  togglePlay,
+  useAudio,
+  type Recording,
+} from '../audio/recordings'
+
+/**
+ * 🎙 at the top right: record audio while writing, then play it back with the
+ * ink filling in, or tap ink to hear what was said when it was written.
+ */
+
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(s / 3600)
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(h ? 2 : 1, '0')
+  const ss = String(s % 60).padStart(2, '0')
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
+}
+
+function useRecordings(doc: Y.Doc | null): Recording[] {
+  const [, setVersion] = useState(0)
+  useEffect(() => {
+    if (!doc) return
+    const map = recordingsOf(doc)
+    const update = () => setVersion((v) => v + 1)
+    map.observe(update)
+    return () => map.unobserve(update)
+  }, [doc])
+  return doc ? listRecordings(doc) : []
+}
+
+export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
+  const [open, setOpen] = useState(false)
+  const audio = useAudio()
+  const recording = !!audio.recording && audio.recording.doc === doc
+  const [now, setNow] = useState(() => Date.now())
+  const ref = useRef<HTMLDivElement>(null)
+
+  // Elapsed time while recording.
+  useEffect(() => {
+    if (!recording) return
+    const t = window.setInterval(() => setNow(Date.now()), 500)
+    return () => window.clearInterval(t)
+  }, [recording])
+
+  // Another note opened: stop playing this one's audio (recording carries on).
+  useEffect(() => () => {
+    if (doc && audio.playing?.doc === doc) stopPlayback()
+  }, [doc]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    window.addEventListener('pointerdown', close, true)
+    return () => window.removeEventListener('pointerdown', close, true)
+  }, [open])
+
+  const list = useRecordings(doc)
+  if (!doc) return null
+  const playing = audio.playing?.doc === doc ? audio.playing : null
+  const current = playing ? list.find((r) => r.id === playing.id) : undefined
+
+  return (
+    <div className="rec" ref={ref}>
+      <button
+        className={`note-menu-btn rec-btn${recording ? ' is-recording' : ''}`}
+        onClick={() => setOpen((o) => !o)}
+        title={recording ? 'Recording… (click for controls)' : 'Record audio linked to your ink'}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+      >
+        {recording ? (
+          <>
+            <span className="rec-dot" /> {clock(now - audio.recording!.startedAt)}
+          </>
+        ) : (
+          '🎙'
+        )}
+      </button>
+      {open && (
+        <div className="rec-pop" role="dialog" aria-label="Audio recordings">
+          <div className="rec-row">
+            {recording ? (
+              <button className="ink-sel-btn danger" onClick={stopRecording}>
+                ■ Stop recording
+              </button>
+            ) : (
+              <button className="ink-sel-btn" onClick={() => void startRecording(doc)} disabled={!!audio.recording}>
+                ● Record
+              </button>
+            )}
+            <span className="rec-hint">{recording ? 'Ink you write now is linked to this moment.' : audio.recording ? 'Recording in another note.' : 'Ink written while recording links to the audio.'}</span>
+          </div>
+          {audio.error && <div className="rec-error">{audio.error}</div>}
+          {current && (
+            <div className="rec-player">
+              <button className="ink-sel-btn" onClick={togglePlay} aria-label={audio.paused ? 'Play' : 'Pause'}>
+                {audio.paused ? '▶' : '❚❚'}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={current.duration}
+                step={100}
+                value={Math.min(audio.time, current.duration)}
+                onChange={(e) => seek(Number(e.target.value))}
+                aria-label="Position"
+              />
+              <span className="rec-time">
+                {clock(audio.time)} / {clock(current.duration)}
+              </span>
+              <button className="ink-sel-btn" onClick={stopPlayback} title="Close the player (shows all ink again)">
+                ✕
+              </button>
+            </div>
+          )}
+          {list.length > 0 && (
+            <>
+              <label className="rec-toggle">
+                <input type="checkbox" checked={audio.tapToHear} onChange={(e) => setTapToHear(e.target.checked)} />
+                Tap ink to hear it (plays from when it was written)
+              </label>
+              <ul className="rec-list">
+                {list.map((r, i) => (
+                  <li key={r.id} className={r.id === playing?.id ? 'is-current' : ''}>
+                    <button className="rec-item" onClick={() => void playFrom(doc, r.id, 0, 0)}>
+                      ▶ Recording {i + 1}
+                      <span>
+                        {new Date(r.startedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {clock(r.duration)}
+                      </span>
+                    </button>
+                    <button
+                      className="rec-del"
+                      title="Delete this recording (the ink stays)"
+                      onClick={() => {
+                        if (confirm('Delete this recording? The ink stays.')) deleteRecording(doc, r.id)
+                      }}
+                    >
+                      🗑
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

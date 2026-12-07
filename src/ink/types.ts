@@ -36,6 +36,8 @@ export interface Stroke {
   ay?: number
   /** Ordering (later = on top) */
   z: number
+  /** Written while recording audio: which recording, and when in it (ms) */
+  rec?: { id: string; t: number }
 }
 
 export type ToolKind = 'pen' | 'highlighter' | 'eraser' | 'lasso'
