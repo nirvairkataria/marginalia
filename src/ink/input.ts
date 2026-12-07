@@ -44,6 +44,14 @@ const canvasSurfaceAt = (x: number, y: number): InkSurface | null => canvasAt(x,
 
 /** Page surfaces with input attached, newest last (a fullscreen canvas is on top while open). */
 const pageSurfaces: (() => InkSurface | null)[] = []
+const pageOf = new Map<() => InkSurface | null, HTMLElement>()
+
+/** Every ink surface on a page: its own ink and its canvas blocks' (publishing). */
+export function inkSurfacesIn(page: HTMLElement): InkSurface[] {
+  const own = pageSurfaces.filter((get) => pageOf.get(get) === page).map((get) => get())
+  const canvases = [...canvasSurfaces].filter(([el]) => el.isConnected && page.contains(el)).map(([, s]) => s)
+  return [...own, ...canvases].filter((s): s is InkSurface => !!s)
+}
 
 // Lassoed ink dragged onto a canvas drops into it; pasted ink goes to the canvas (or page) under the pointer.
 setDropTargetResolver(canvasAt)
@@ -216,6 +224,7 @@ function toolFor(e: PointerEvent): ToolPreset | null {
 export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface | null): () => void {
   wireAirButton()
   pageSurfaces.push(pageSurface)
+  pageOf.set(pageSurface, page)
   let active: { id: number; surface: InkSurface; hardware: boolean; pen: boolean } | null = null
   let lastPen = 0
   let suppressClick = false
@@ -438,6 +447,7 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     document.removeEventListener('selectstart', onSelectStart, true)
     const i = pageSurfaces.lastIndexOf(pageSurface)
     if (i >= 0) pageSurfaces.splice(i, 1)
+    pageOf.delete(pageSurface)
     page.removeEventListener('contextmenu', onContextMenu, true)
     page.removeEventListener('pointerdown', onDown, true)
     page.removeEventListener('pointermove', onMove, true)
