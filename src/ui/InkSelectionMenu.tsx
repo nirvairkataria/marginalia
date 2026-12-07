@@ -34,7 +34,7 @@ function summarize(): Summary | null {
     width: same((s) => s.width),
     opacity: same((s) => s.opacity),
     hasHighlighter: strokes.some((s) => s.kind === 'highlighter'),
-    rec: strokes.reduce<Summary['rec']>((a, s) => (s.rec && (!a || s.rec.t < a.t) ? s.rec : a), null),
+    rec: sel!.recordingOf(strokes),
   }
 }
 

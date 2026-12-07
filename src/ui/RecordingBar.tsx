@@ -3,6 +3,7 @@ import type * as Y from 'yjs'
 import {
   deleteRecording,
   listRecordings,
+  liveRecording,
   playFrom,
   recordingsOf,
   seek,
@@ -46,13 +47,17 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
   const recording = !!audio.recording && audio.recording.doc === doc
   const [now, setNow] = useState(() => Date.now())
   const ref = useRef<HTMLDivElement>(null)
+  const list = useRecordings(doc)
+  // Recording on another device (e.g. the laptop, while this tablet inks): what's written here links to it.
+  const elsewhere = doc && !recording ? liveRecording(doc) : null
+  const startedAt = recording ? audio.recording!.startedAt : elsewhere?.startedAt
 
-  // Elapsed time while recording.
+  // Elapsed time while recording (here or on another device); also notices a recording that went quiet.
   useEffect(() => {
-    if (!recording) return
+    if (startedAt === undefined) return
     const t = window.setInterval(() => setNow(Date.now()), 500)
     return () => window.clearInterval(t)
-  }, [recording])
+  }, [startedAt])
 
   // Another note opened: stop playing this one's audio (recording carries on).
   useEffect(() => () => {
@@ -68,7 +73,6 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
     return () => window.removeEventListener('pointerdown', close, true)
   }, [open])
 
-  const list = useRecordings(doc)
   if (!doc) return null
   const playing = audio.playing?.doc === doc ? audio.playing : null
   const current = playing ? list.find((r) => r.id === playing.id) : undefined
@@ -76,15 +80,15 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
   return (
     <div className="rec" ref={ref}>
       <button
-        className={`note-menu-btn rec-btn${recording ? ' is-recording' : ''}`}
+        className={`note-menu-btn rec-btn${recording || elsewhere ? ' is-recording' : ''}${elsewhere ? ' is-elsewhere' : ''}`}
         onClick={() => setOpen((o) => !o)}
-        title={recording ? 'Recording… (click for controls)' : 'Record audio linked to your notes'}
+        title={recording ? 'Recording… (click for controls)' : elsewhere ? 'Recording on another device: what you write here is linked to it' : 'Record audio linked to your notes'}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        {recording ? (
+        {startedAt !== undefined ? (
           <>
-            <span className="rec-dot" /> {clock(now - audio.recording!.startedAt)}
+            <span className="rec-dot" /> {clock(Math.max(0, now - startedAt))}
           </>
         ) : (
           '🎙'
@@ -98,11 +102,19 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
                 ■ Stop recording
               </button>
             ) : (
-              <button className="ink-sel-btn" onClick={() => void startRecording(doc)} disabled={!!audio.recording}>
+              <button className="ink-sel-btn" onClick={() => void startRecording(doc)} disabled={!!audio.recording || !!elsewhere}>
                 ● Record
               </button>
             )}
-            <span className="rec-hint">{recording ? 'Ink and text you write now are linked to this moment.' : audio.recording ? 'Recording in another note.' : 'Ink and text written while recording link to the audio.'}</span>
+            <span className="rec-hint">
+              {recording
+                ? 'Ink and text you write now are linked to this moment, here and on your other devices with this note open.'
+                : elsewhere
+                  ? 'Recording on another device. Ink and text you write here are linked to it; the audio arrives when it stops.'
+                  : audio.recording
+                    ? 'Recording in another note.'
+                    : 'Ink and text written while recording link to the audio, on any of your devices.'}
+            </span>
           </div>
           {audio.error && <div className="rec-error">{audio.error}</div>}
           {current && (

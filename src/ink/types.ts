@@ -38,6 +38,8 @@ export interface Stroke {
   z: number
   /** Written while recording audio: which recording, and when in it (ms) */
   rec?: { id: string; t: number }
+  /** When it was written (ms since 1970): links it to a recording made on another device */
+  at?: number
 }
 
 export type ToolKind = 'pen' | 'highlighter' | 'eraser' | 'lasso'

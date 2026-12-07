@@ -21,6 +21,13 @@ export interface Recording {
   /** Length in ms */
   duration: number
   mime: string
+  /**
+   * Still recording (on some device). Other devices link what's written there
+   * to it meanwhile. `seenAt` is refreshed while it runs, so a recording whose
+   * device was closed mid-way stops counting as live.
+   */
+  live?: boolean
+  seenAt?: number
 }
 
 interface AudioState {
@@ -59,8 +66,40 @@ export function onAudioChange(fn: () => void) {
 }
 
 export const recordingsOf = (doc: Y.Doc) => doc.getMap<Recording>('recordings')
+/** Finished recordings (with their audio). */
 export function listRecordings(doc: Y.Doc): Recording[] {
-  return [...recordingsOf(doc).values()].sort((a, b) => a.startedAt - b.startedAt)
+  return [...recordingsOf(doc).values()].filter((r) => !r.live).sort((a, b) => a.startedAt - b.startedAt)
+}
+
+const LIVE_TIMEOUT = 90_000
+const HEARTBEAT = 30_000
+
+/** A recording running now on another device (for this note), if any. */
+export function liveRecording(doc: Y.Doc): Recording | null {
+  const mine = state.recording?.id
+  for (const r of recordingsOf(doc).values()) if (r.live && r.id !== mine && Date.now() - (r.seenAt ?? r.startedAt) < LIVE_TIMEOUT) return r
+  return null
+}
+
+/** Allowance for devices' clocks differing a little. */
+const SKEW = 3000
+
+/**
+ * Which recording a stroke belongs to, and when in it. Strokes written on this
+ * device while recording (or while another device's recording had synced here)
+ * say so themselves; otherwise the time a stroke was written is matched to the
+ * note's recordings, so ink from a tablet that synced late still links to the
+ * audio recorded on a laptop.
+ */
+export function strokeLinker(doc: Y.Doc): (s: { rec?: { id: string; t: number }; at?: number }) => { id: string; t: number } | undefined {
+  const recs = listRecordings(doc)
+  return (s) => {
+    if (s.rec) return s.rec
+    if (!s.at || !recs.length) return undefined
+    const at = s.at
+    const r = recs.find((x) => at >= x.startedAt - SKEW && at <= x.startedAt + x.duration + SKEW)
+    return r ? { id: r.id, t: Math.max(0, at - r.startedAt) } : undefined
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -68,6 +107,7 @@ export function listRecordings(doc: Y.Doc): Recording[] {
 
 let recorder: MediaRecorder | null = null
 let chunks: Blob[] = []
+let heartbeat = 0
 
 function pickMime(): string {
   for (const m of ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm']) if (MediaRecorder.isTypeSupported?.(m)) return m
@@ -85,6 +125,7 @@ export async function startRecording(doc: Y.Doc) {
     const startedAt = Date.now()
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
     recorder.onstop = async () => {
+      window.clearInterval(heartbeat)
       stream.getTracks().forEach((t) => t.stop())
       const type = recorder?.mimeType || mime || 'audio/webm'
       const bytes = new Uint8Array(await new Blob(chunks, { type }).arrayBuffer())
@@ -98,6 +139,10 @@ export async function startRecording(doc: Y.Doc) {
       set({ recording: null })
     }
     recorder.start(5000)
+    // Tell the note's other devices (synced live) that a recording is running.
+    const live = () => recordingsOf(doc).set(id, { id, startedAt, duration: Date.now() - startedAt, mime: recorder?.mimeType || mime, live: true, seenAt: Date.now() })
+    live()
+    heartbeat = window.setInterval(live, HEARTBEAT)
     set({ recording: { id, startedAt, doc }, error: '' })
   } catch (e) {
     set({ error: e instanceof Error && e.name === 'NotAllowedError' ? 'Microphone access was refused (allow it in the app or browser settings).' : `Can’t record: ${e instanceof Error ? e.message : e}` })
@@ -108,10 +153,16 @@ export function stopRecording() {
   if (recorder && recorder.state !== 'inactive') recorder.stop()
 }
 
-/** For a stroke being written now: which recording, and when in it. */
+/**
+ * For ink or text being written now: which recording, and when in it. The
+ * recording can be on this device or on another one (laptop recording, tablet
+ * inking), synced through the note.
+ */
 export function recordingStamp(doc: Y.Doc): { id: string; t: number } | undefined {
   const r = state.recording
-  return r && r.doc === doc ? { id: r.id, t: Date.now() - r.startedAt } : undefined
+  if (r && r.doc === doc) return { id: r.id, t: Date.now() - r.startedAt }
+  const other = liveRecording(doc)
+  return other ? { id: other.id, t: Math.max(0, Date.now() - other.startedAt) } : undefined
 }
 
 // ---------------------------------------------------------------------------

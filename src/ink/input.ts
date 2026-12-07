@@ -290,12 +290,12 @@ export function attachInkInput(page: HTMLElement, pageSurface: () => InkSurface 
     // "Tap ink to hear": a tap on ink written during a recording plays it from there.
     if (getAudioState().tapToHear && !hardwareTool(e)) {
       const surface = canvasSurfaceAt(e.clientX, e.clientY) ?? pageSurface()
-      const hit = surface?.recordedStrokeAt(e)
-      if (surface && hit?.rec) {
+      const hit = surface?.recordingAt(e)
+      if (surface && hit) {
         e.preventDefault()
         e.stopPropagation()
         suppressClick = true
-        void playFrom(surface.doc(), hit.rec.id, hit.rec.t)
+        void playFrom(surface.doc(), hit.id, hit.t)
         return
       }
     }
