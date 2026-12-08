@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type * as Y from 'yjs'
+import { MicPicker } from '../audio/MicPicker'
+import { updateSettings, useSettings } from '../lib/settings'
 import {
   deleteRecording,
   listRecordings,
@@ -44,6 +46,7 @@ function useRecordings(doc: Y.Doc | null): Recording[] {
 export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
   const [open, setOpen] = useState(false)
   const audio = useAudio()
+  const settings = useSettings()
   const recording = !!audio.recording && audio.recording.doc === doc
   const [now, setNow] = useState(() => Date.now())
   const ref = useRef<HTMLDivElement>(null)
@@ -116,6 +119,7 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
                     : 'Ink and text written while recording link to the audio, on any of your devices.'}
             </span>
           </div>
+          {!recording && !elsewhere && <MicPicker compact />}
           {audio.error && <div className="rec-error">{audio.error}</div>}
           {current && (
             <div className="rec-player">
@@ -144,6 +148,10 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
               <label className="rec-toggle">
                 <input type="checkbox" checked={audio.tapToHear} onChange={(e) => setTapToHear(e.target.checked)} />
                 Tap ink or text to hear it (plays from when it was written)
+              </label>
+              <label className="rec-toggle" title="Off: everything stays fully visible while playing (the timing of typed words can be a little off)">
+                <input type="checkbox" checked={settings.audioFade !== false} onChange={(e) => updateSettings({ audioFade: e.target.checked })} />
+                Fade in notes as they were written while playing
               </label>
               <ul className="rec-list">
                 {list.map((r, i) => (

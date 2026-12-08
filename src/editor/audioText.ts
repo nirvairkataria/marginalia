@@ -4,6 +4,7 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type * as Y from 'yjs'
+import { getSettings, subscribeSettings } from '../lib/settings'
 import { getAudioState, notYetWritten, onAudioChange, playFrom, recordingStamp } from '../audio/recordings'
 
 /**
@@ -25,7 +26,7 @@ function stampOf(marks: readonly PMMark[]): Stamp | null {
 
 /** Faded text while a recording plays. */
 function fades(doc: PMNode): DecorationSet {
-  if (!getAudioState().playing) return DecorationSet.empty
+  if (!getAudioState().playing || getSettings().audioFade === false) return DecorationSet.empty
   const decos: Decoration[] = []
   doc.descendants((node, pos) => {
     if (!node.isText) return true
@@ -131,7 +132,19 @@ export const RecStamp = Mark.create<{ doc: Y.Doc | null }>({
             last = k
             if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true).setMeta('addToHistory', false))
           })
-          return { destroy: off }
+          // Fading switched on or off.
+          let fade = getSettings().audioFade
+          const offSettings = subscribeSettings(() => {
+            if (getSettings().audioFade === fade) return
+            fade = getSettings().audioFade
+            if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true).setMeta('addToHistory', false))
+          })
+          return {
+            destroy: () => {
+              off()
+              offSettings()
+            },
+          }
         },
       }),
     ]

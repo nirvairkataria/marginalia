@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type * as Y from 'yjs'
+import { getSettings } from '../lib/settings'
 
 /**
  * Audio recordings linked to ink (like a lecture recorded while you write).
@@ -116,10 +117,36 @@ function pickMime(): string {
   return ''
 }
 
+/**
+ * The microphone chosen in Settings, found by its id or else by its name
+ * (ids can change, e.g. after the browser's site data is cleared). If it isn't
+ * connected, the default microphone records and `missing` names the chosen one.
+ */
+export async function micConstraints(): Promise<{ audio: MediaTrackConstraints; missing: string | null }> {
+  const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true }
+  const mic = getSettings().microphone
+  if (!mic) return { audio, missing: null }
+  const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput')
+  const found = inputs.find((d) => d.deviceId && d.deviceId === mic.id) ?? inputs.find((d) => d.label && d.label === mic.label)
+  if (found) return { audio: { ...audio, deviceId: { exact: found.deviceId } }, missing: null }
+  // No names yet means no microphone permission yet: nothing to compare, so no warning.
+  return { audio, missing: inputs.some((d) => d.label) ? mic.label : null }
+}
+
 export async function startRecording(doc: Y.Doc) {
   if (state.recording) return
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+    const { audio, missing } = await micConstraints()
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio })
+    } catch (e) {
+      // The chosen microphone was unplugged between listing and opening it.
+      const name = (e as { name?: string } | null)?.name
+      if ((name !== 'OverconstrainedError' && name !== 'NotFoundError') || !audio.deviceId) throw e
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+    }
+    const notice = missing ? `“${missing}” isn’t connected, so the default microphone is recording.` : ''
     const mime = pickMime()
     recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 16000 })
     chunks = []
@@ -145,7 +172,7 @@ export async function startRecording(doc: Y.Doc) {
     const live = () => recordingsOf(doc).set(id, { id, startedAt, duration: Date.now() - startedAt, mime: recorder?.mimeType || mime, live: true, seenAt: Date.now() })
     live()
     heartbeat = window.setInterval(live, HEARTBEAT)
-    set({ recording: { id, startedAt, doc }, error: '' })
+    set({ recording: { id, startedAt, doc }, error: notice })
   } catch (e) {
     set({ error: e instanceof Error && e.name === 'NotAllowedError' ? 'Microphone access was refused (allow it in the app or browser settings).' : `Can’t record: ${e instanceof Error ? e.message : e}` })
   }
@@ -238,6 +265,7 @@ export const setTapToHear = (on: boolean) => {
  * (Those are faded, so the notes fill in as you listen.)
  */
 export function notYetWritten(rec: { id: string; t: number } | undefined): boolean {
+  if (getSettings().audioFade === false) return false
   const p = state.playing
   return !!rec && !!p && rec.id === p.id && rec.t > state.time
 }

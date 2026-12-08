@@ -5084,3 +5084,40 @@ dialog.versions-dialog {
 .publish-recs label small {
   color: var(--ink-faint);
 }
+
+/* Microphone choice (Settings → Audio recording, 🎙 panel) */
+.mic-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mic-picker select {
+  max-width: 260px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--menu-bg);
+  color: var(--ink);
+  font: 13px var(--font-ui);
+}
+.mic-picker.compact select {
+  flex: 1;
+  max-width: none;
+}
+.mic-level {
+  width: 120px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.mic-level span {
+  display: block;
+  height: 100%;
+  background: #2e9d57;
+  transition: width 0.06s linear;
+}

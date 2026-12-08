@@ -8,6 +8,7 @@ import { VIEWER } from '../lib/mode'
 import { HandwritingSetting } from '../hwmath/HandwritingSetting'
 import { InkSearchSetting } from '../inktext/InkSearchSetting'
 import { PenTest } from './PenTest'
+import { MicPicker } from '../audio/MicPicker'
 import { AboutSection } from './Updates'
 import { BackupSection } from './BackupSection'
 import { updateSettings, useSettings, type PenButtonAction, type Settings } from '../lib/settings'
@@ -262,6 +263,21 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
               <span>Toolbar position</span>
               <Choice name="toolbarPosition" value={s.toolbarPosition} options={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} />
             </div>
+          </section>
+        )}
+
+        {!VIEWER && (
+          <section>
+            <h3>Audio recording</h3>
+            <div className="setting-row">
+              <span>Microphone</span>
+              <MicPicker />
+            </div>
+            <div className="setting-row">
+              <span>Fade in notes while playing</span>
+              <Choice name="audioFade" value={s.audioFade} options={[{ value: true, label: 'On' }, { value: false, label: 'Off' }]} />
+            </div>
+            <p className="setting-hint">Used by 🎙 (record a lecture linked to your notes). Speak while testing: the bar should move. If the chosen microphone is unplugged, the default one records.</p>
           </section>
         )}
 
