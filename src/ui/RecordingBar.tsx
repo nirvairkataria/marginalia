@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type * as Y from 'yjs'
 import { MicPicker } from '../audio/MicPicker'
+import { TrimDialog } from '../audio/TrimDialog'
+import { keptDuration, keptTime, originalTime } from '../audio/cuts'
 import { updateSettings, useSettings } from '../lib/settings'
 import {
   deleteRecording,
@@ -47,6 +49,7 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
   const [open, setOpen] = useState(false)
   const audio = useAudio()
   const settings = useSettings()
+  const [trimming, setTrimming] = useState<{ id: string; title: string } | null>(null)
   const recording = !!audio.recording && audio.recording.doc === doc
   const [now, setNow] = useState(() => Date.now())
   const ref = useRef<HTMLDivElement>(null)
@@ -129,14 +132,14 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
               <input
                 type="range"
                 min={0}
-                max={current.duration}
+                max={keptDuration(current.duration, current.cuts ?? [])}
                 step={100}
-                value={Math.min(audio.time, current.duration)}
-                onChange={(e) => seek(Number(e.target.value))}
+                value={Math.min(keptTime(current.cuts ?? [], audio.time), keptDuration(current.duration, current.cuts ?? []))}
+                onChange={(e) => seek(originalTime(current.cuts ?? [], Number(e.target.value)))}
                 aria-label="Position"
               />
               <span className="rec-time">
-                {clock(audio.time)} / {clock(current.duration)}
+                {clock(keptTime(current.cuts ?? [], audio.time))} / {clock(keptDuration(current.duration, current.cuts ?? []))}
               </span>
               <button className="ink-sel-btn" onClick={stopPlayback} title="Close the player (shows all ink again)">
                 ✕
@@ -159,8 +162,12 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
                     <button className="rec-item" onClick={() => void playFrom(doc, r.id, 0, 0)}>
                       ▶ Recording {i + 1}
                       <span>
-                        {new Date(r.startedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {clock(r.duration)}
+                        {new Date(r.startedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {clock(keptDuration(r.duration, r.cuts ?? []))}
+                        {r.cuts?.length ? ` · ${r.cuts.length} cut${r.cuts.length === 1 ? '' : 's'}` : ''}
                       </span>
+                    </button>
+                    <button className="rec-del" title="Trim: cut out parts (a tangent, a break)" onClick={() => setTrimming({ id: r.id, title: `Recording ${i + 1}` })}>
+                      ✂
                     </button>
                     <button
                       className="rec-del"
@@ -178,6 +185,7 @@ export function RecordingButton({ doc }: { doc: Y.Doc | null }) {
           )}
         </div>
       )}
+      {trimming && <TrimDialog doc={doc} id={trimming.id} title={trimming.title} onClose={() => setTrimming(null)} />}
     </div>
   )
 }

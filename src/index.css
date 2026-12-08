@@ -5104,3 +5104,109 @@ dialog.versions-dialog {
   background: #2e9d57;
   transition: width 0.06s linear;
 }
+
+/* ✂ Trim a recording */
+dialog.settings.trim-dialog {
+  width: min(900px, calc(100vw - 24px));
+  max-width: none;
+  --trim-cut: rgba(220, 60, 50, 0.14);
+  --trim-sel: rgba(40, 110, 230, 0.2);
+  --trim-wave: #3f8f5a;
+  --trim-wave-cut: #d9a3a0;
+  --trim-tick: var(--ink-faint);
+}
+.trim-wave-wrap {
+  position: relative;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 6px;
+  background: var(--paper);
+}
+.trim-wave {
+  display: block;
+  width: 100%;
+  height: 150px;
+  cursor: text;
+  touch-action: none;
+}
+.trim-scroll {
+  width: 100%;
+}
+.trim-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font: 13px var(--font-ui);
+}
+.trim-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+  font: 13px var(--font-ui);
+}
+.trim-sel {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.trim-cuts {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  max-height: 180px;
+  overflow: auto;
+  border-top: 1px solid var(--rule);
+  font: 13px var(--font-ui);
+}
+.trim-cuts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.trim-cut-go {
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.trim-cut-go span {
+  color: var(--ink-faint);
+}
+.trim-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font: 13px var(--font-ui);
+}
+.trim-foot > span {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.trim-foot small {
+  color: var(--ink-faint);
+}
+.ink-sel-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .trim-dialog {
+    --trim-wave: #6cc48a;
+    --trim-wave-cut: #7a4a48;
+  }
+}
+:root[data-theme='dark'] .trim-dialog {
+  --trim-wave: #6cc48a;
+  --trim-wave-cut: #7a4a48;
+}
