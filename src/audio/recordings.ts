@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type * as Y from 'yjs'
 import { getSettings } from '../lib/settings'
+import { cutAt, keptTime, normalizeCuts, originalTime, remainingCuts, type Cut } from './cuts'
+import { canTrim, cutOpus, TRIMMED_MIME } from './opusTrim'
 
 /**
  * Audio recordings linked to ink (like a lecture recorded while you write).
@@ -31,6 +33,10 @@ export interface Recording {
   seenAt?: number
   /** Included when the note is published to your website (off unless you choose it) */
   published?: boolean
+  /** Stretches left out (original timeline): playback skips them, publishing removes them */
+  cuts?: Cut[]
+  /** The cuts already removed from the audio file for good */
+  applied?: Cut[]
 }
 
 interface AudioState {
@@ -201,6 +207,17 @@ let audio: HTMLAudioElement | null = null
 let audioUrl = ''
 let tick = 0
 
+/** Cuts of the recording now loaded: all of them, those already out of the file, and those playback must skip. */
+function cutsOf(doc: Y.Doc, id: string): { all: Cut[]; applied: Cut[]; skip: Cut[] } {
+  const r = recordingsOf(doc).get(id)
+  const all = r?.cuts ?? []
+  const applied = r?.applied ?? []
+  return { all, applied, skip: remainingCuts(all, applied) }
+}
+
+/** Original time → time in the audio file (cuts removed for good aren't in it). */
+const fileTime = (doc: Y.Doc, id: string, t: number) => keptTime(cutsOf(doc, id).applied, t)
+
 function load(doc: Y.Doc, id: string): HTMLAudioElement {
   if (audio && state.playing?.id === id && state.playing.doc === doc) return audio
   stopPlayback()
@@ -208,26 +225,42 @@ function load(doc: Y.Doc, id: string): HTMLAudioElement {
   if (!bytes) throw new Error('This recording hasn’t arrived on this device yet')
   const type = doc.getMap<string>('assetTypes').get(id) ?? 'audio/webm'
   audioUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type }))
-  audio = new Audio(audioUrl)
-  audio.onended = () => set({ paused: true })
-  audio.onpause = () => set({ paused: true })
-  audio.onplay = () => set({ paused: false })
+  const a = new Audio(audioUrl)
+  audio = a
+  a.onended = () => set({ paused: true })
+  a.onpause = () => set({ paused: true })
+  a.onplay = () => set({ paused: false })
   const loop = () => {
-    if (!audio) return
-    const t = audio.currentTime * 1000
+    if (audio !== a) return
+    const { applied, skip } = cutsOf(doc, id)
+    let t = originalTime(applied, a.currentTime * 1000)
+    // A cut ahead: jump over it.
+    const cut = cutAt(skip, t)
+    if (cut) {
+      t = cut[1]
+      a.currentTime = keptTime(applied, t) / 1000
+    }
     if (Math.abs(t - state.time) > 1) set({ time: t })
-    tick = window.setTimeout(loop, 120)
+    tick = window.setTimeout(loop, skip.length ? 40 : 120)
   }
   loop()
   set({ playing: { id, doc }, time: 0 })
-  return audio
+  return a
 }
 
-/** Play recording `id` from `ms` (a little earlier, to hear the lead-up). */
+/** Where to start for `ms`: not inside a cut. */
+function startAt(doc: Y.Doc, id: string, ms: number): number {
+  const cut = cutAt(cutsOf(doc, id).all, ms)
+  return cut ? cut[1] : ms
+}
+
+/** Play recording `id` from `ms` (original timeline; a little earlier, to hear the lead-up). */
 export async function playFrom(doc: Y.Doc, id: string, ms: number, lead = 1500) {
   try {
     const a = load(doc, id)
-    a.currentTime = Math.max(0, (ms - lead) / 1000)
+    const t = startAt(doc, id, Math.max(0, ms - lead))
+    a.currentTime = fileTime(doc, id, t) / 1000
+    set({ time: t })
     await a.play()
   } catch (e) {
     set({ error: e instanceof Error ? e.message : String(e) })
@@ -240,14 +273,21 @@ export function togglePlay() {
   else audio.pause()
 }
 
+/** Seek to `ms` (original timeline). */
 export function seek(ms: number) {
-  if (audio) audio.currentTime = ms / 1000
-  set({ time: ms })
+  const p = state.playing
+  const t = p ? startAt(p.doc, p.id, ms) : ms
+  if (audio && p) audio.currentTime = fileTime(p.doc, p.id, t) / 1000
+  set({ time: t })
 }
 
 export function stopPlayback() {
   window.clearTimeout(tick)
-  audio?.pause()
+  if (audio) {
+    audio.pause()
+    audio.removeAttribute('src')
+    audio.load()
+  }
   audio = null
   if (audioUrl) URL.revokeObjectURL(audioUrl)
   audioUrl = ''
@@ -273,6 +313,46 @@ export function notYetWritten(rec: { id: string; t: number } | undefined): boole
 export function setRecordingPublished(doc: Y.Doc, id: string, published: boolean) {
   const r = recordingsOf(doc).get(id)
   if (r) recordingsOf(doc).set(id, { ...r, published })
+}
+
+/** Set a recording's cuts (original timeline). Cuts already removed for good stay. */
+export function setCuts(doc: Y.Doc, id: string, cuts: Cut[]) {
+  const r = recordingsOf(doc).get(id)
+  if (!r) return
+  recordingsOf(doc).set(id, { ...r, cuts: normalizeCuts([...cuts, ...(r.applied ?? [])], r.duration) })
+}
+
+/** Cuts not yet removed from the audio file, in the file's own time. */
+export function pendingFileCuts(r: Recording): Cut[] {
+  const applied = r.applied ?? []
+  return remainingCuts(r.cuts ?? [], applied).map(([a, b]): Cut => [keptTime(applied, a), keptTime(applied, b)])
+}
+
+export const canCutForGood = (doc: Y.Doc, id: string) => canTrim(doc.getMap<string>('assetTypes').get(id) ?? recordingsOf(doc).get(id)?.mime ?? '')
+
+/** The recording's audio with every cut taken out (for publishing), or null if there are none to take out. */
+export function trimmedAudio(doc: Y.Doc, r: Recording): { bytes: Uint8Array; type: string } | null {
+  const pending = pendingFileCuts(r)
+  if (!pending.length) return null
+  const bytes = doc.getMap<Uint8Array>('assets').get(r.id)
+  const type = doc.getMap<string>('assetTypes').get(r.id) ?? r.mime
+  if (!bytes) return null
+  if (!canTrim(type)) throw new Error('This recording’s format (from Safari) can’t be cut')
+  return { bytes: cutOpus(bytes, type, pending), type: TRIMMED_MIME }
+}
+
+/** Remove the cut parts from the audio file for good (smaller note; they can't be brought back). */
+export function applyCuts(doc: Y.Doc, id: string) {
+  const r = recordingsOf(doc).get(id)
+  if (!r) return
+  const out = trimmedAudio(doc, r)
+  if (!out) return
+  if (state.playing?.id === id) stopPlayback()
+  doc.transact(() => {
+    doc.getMap<Uint8Array>('assets').set(id, out.bytes)
+    doc.getMap<string>('assetTypes').set(id, out.type)
+    recordingsOf(doc).set(id, { ...r, mime: out.type, applied: normalizeCuts(r.cuts ?? []) })
+  })
 }
 
 export function deleteRecording(doc: Y.Doc, id: string) {

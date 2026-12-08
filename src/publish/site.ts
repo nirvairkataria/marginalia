@@ -6,7 +6,8 @@ import { snapshotPage } from '../export/print'
 import type { NoteMeta } from '../lib/notes'
 import type { SiteSettings } from '../lib/settings'
 import type * as Y from 'yjs'
-import { listRecordings, type Recording } from '../audio/recordings'
+import { listRecordings, trimmedAudio, type Recording } from '../audio/recordings'
+import { keptDuration, keptTime, normalizeCuts } from '../audio/cuts'
 import { inkSurfacesIn } from '../ink/input'
 
 /**
@@ -195,11 +196,18 @@ export async function buildNotePage(page: HTMLElement, doc: Y.Doc, meta: NoteMet
     el.removeAttribute('data-rec-t')
     el.classList.remove('rec-text')
   })
+  // Cut parts are left out of the published audio; times shift to match.
+  const cutsOf = new Map(recs.map((r) => [r.id, normalizeCuts(r.cuts ?? [])]))
   const published = recs.map((rec, i) => {
-    const type = (doc.getMap<string>('assetTypes').get(rec.id) ?? rec.mime ?? 'audio/webm').split(';')[0]
+    const trimmed = trimmedAudio(doc, rec)
+    const type = (trimmed?.type ?? doc.getMap<string>('assetTypes').get(rec.id) ?? rec.mime ?? 'audio/webm').split(';')[0]
     const file = `recording-${i + 1}.${AUDIO_EXT[type] ?? 'webm'}`
-    files.push({ path: dir + file, data: assets.get(rec.id)! })
-    return { rec, file }
+    files.push({ path: dir + file, data: trimmed?.bytes ?? assets.get(rec.id)! })
+    return { rec: { ...rec, duration: keptDuration(rec.duration, cutsOf.get(rec.id)!) }, file }
+  })
+  for (const b of ink) b[5] = Math.round(keptTime(cutsOf.get(b[4]) ?? [], b[5]))
+  clone.querySelectorAll<HTMLElement>('[data-rec]').forEach((el) => {
+    el.dataset.recT = String(Math.round(keptTime(cutsOf.get(el.dataset.rec ?? '') ?? [], Number(el.dataset.recT) || 0)))
   })
 
   // Canvas bitmaps (drawings, PDF pages, ink layers) → PNG files
