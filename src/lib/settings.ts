@@ -52,6 +52,10 @@ export interface Settings {
   pageView: 'off' | 'letter' | 'legal' | 'a4' | 'a5' | 'tabloid'
   /** Read handwritten words so search finds them (needs the model) */
   inkSearch: boolean
+  /** Microphone for audio recordings (null = the system's default). The name finds it again if its id changes. */
+  microphone: { id: string; label: string } | null
+  /** While a recording plays, fade ink and text written later in it (they fill in as you listen). */
+  audioFade: boolean
   /** Pasting text with LaTeX in it: ask, or always paste as equations / as plain text. */
   pasteLatex: 'ask' | 'latex' | 'text'
   /**
@@ -110,6 +114,8 @@ const DEFAULTS: Settings = {
   showPageBreaks: 'on',
   pageView: 'off',
   inkSearch: false,
+  microphone: null,
+  audioFade: true,
   penInTextMode: 'write',
   touchDraws: false,
   adaptInkToDark: true,
