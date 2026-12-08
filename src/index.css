@@ -2721,6 +2721,21 @@ dialog.settings::backdrop {
   bottom: 14px;
 }
 
+/* With the toolbar on the right, these buttons sit at the bottom: their menus open upwards. */
+.workspace-main.tb-right .note-menu-pop {
+  top: auto;
+  bottom: calc(100% + 6px);
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+}
+.workspace-main.tb-right .outline-panel {
+  top: auto;
+  bottom: 62px;
+}
+.workspace-main.tb-right .zoom-pill {
+  bottom: 62px;
+}
+
 .print-math {
   display: block;
   font-size: 16px;
@@ -4957,6 +4972,8 @@ dialog.versions-dialog {
 .workspace-main.tb-right .rec-pop {
   top: auto;
   bottom: calc(100% + 6px);
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
 }
 .rec-row,
 .rec-player {
