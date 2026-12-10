@@ -39,6 +39,8 @@ export interface NoteMeta {
   trashedAt?: number
   /** Shared live through the relay (see collab/). Without a token it's view-only. */
   share?: ShareInfo
+  /** Pinned to the top of the sidebar */
+  pinned?: boolean
 }
 
 const indexDoc = new Y.Doc()
@@ -46,6 +48,13 @@ const indexProvider = new IndexeddbPersistence('marginalia:index', indexDoc)
 const notes = indexDoc.getMap<NoteMeta>('notes')
 /** Explicit folders (so empty folders exist too). Keys are folder paths. */
 const folders = indexDoc.getMap<true>('folders')
+
+/** A folder's colour and its place among its sibling folders (synced with the note list). */
+export interface FolderMeta {
+  color?: string
+  order?: number
+}
+const folderMetas = indexDoc.getMap<FolderMeta>('folderMeta')
 
 export const indexReady: Promise<unknown> = indexProvider.whenSynced
 
@@ -116,6 +125,7 @@ export function updateNote(id: string, patch: Partial<NoteMeta>) {
   if ('publish' in patch && !patch.publish) delete next.publish
   if ('trashedAt' in patch && !patch.trashedAt) delete next.trashedAt
   if ('share' in patch && !patch.share) delete next.share
+  if ('pinned' in patch && !patch.pinned) delete next.pinned
   if ('folder' in patch) next.folder = normalizeFolder(patch.folder)
   // Avoid churn: Y.Map writes always create history.
   if (JSON.stringify(next) === JSON.stringify(current)) return
@@ -167,6 +177,14 @@ export function renameFolder(from: string, to: string) {
         folders.set(b + f.slice(a.length), true)
       }
     }
+    for (const [f, m] of [...folderMetas.entries()]) {
+      if (within(f, a)) {
+        folderMetas.delete(f)
+        folderMetas.set(b + f.slice(a.length), m)
+      }
+    }
+    // A folder with notes only (no explicit entry) still exists afterwards.
+    if (!folders.has(b)) folders.set(b, true)
     for (const n of [...notes.values()]) {
       const f = n.folder ?? ''
       if (within(f, a)) notes.set(n.id, { ...n, folder: b + f.slice(a.length) })
@@ -186,6 +204,11 @@ export function deleteFolder(path: string) {
         if (f !== a) folders.set(normalizeFolder(`${parent}/${f.slice(a.length + 1)}`), true)
       }
     }
+    for (const [f, m] of [...folderMetas.entries()]) {
+      if (!within(f, a)) continue
+      folderMetas.delete(f)
+      if (f !== a) folderMetas.set(normalizeFolder(`${parent}/${f.slice(a.length + 1)}`), m)
+    }
     for (const n of [...notes.values()]) {
       const f = n.folder ?? ''
       if (within(f, a)) notes.set(n.id, { ...n, folder: normalizeFolder(f === a ? parent : `${parent}/${f.slice(a.length + 1)}`) })
@@ -195,6 +218,56 @@ export function deleteFolder(path: string) {
 
 export function moveNote(id: string, folder: string) {
   updateNote(id, { folder })
+}
+
+export const folderMeta = (path: string): FolderMeta => folderMetas.get(normalizeFolder(path)) ?? {}
+
+/** Colour a folder (null: no colour). */
+export function setFolderColor(path: string, color: string | null) {
+  const p = normalizeFolder(path)
+  const { color: _old, ...rest } = folderMeta(p)
+  folderMetas.set(p, color ? { ...rest, color } : rest)
+}
+
+const leafOf = (p: string) => p.slice(p.lastIndexOf('/') + 1)
+const parentPath = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+
+/** Sub-folders of `parent` in their order (yours, then by name). */
+export function childFolders(all: string[], parent: string): string[] {
+  const order = (f: string) => folderMetas.get(f)?.order ?? Number.POSITIVE_INFINITY
+  return all
+    .filter((f) => parentPath(f) === parent)
+    .sort((a, b) => order(a) - order(b) || leafOf(a).localeCompare(leafOf(b), undefined, { numeric: true, sensitivity: 'base' }))
+}
+
+/**
+ * Move a folder into `parent` (with its notes and sub-folders), placed before
+ * `before` (a sibling there), or last. Returns its new path.
+ */
+export function placeFolder(path: string, parent: string, before: string | null = null): string {
+  const a = normalizeFolder(path)
+  const into = normalizeFolder(parent)
+  if (!a || within(into, a)) return a // not into itself
+  let b = a
+  indexDoc.transact(() => {
+    if (parentPath(a) !== into) {
+      const taken = new Set(listFolders())
+      const base = into ? `${into}/${leafOf(a)}` : leafOf(a)
+      b = base
+      for (let i = 2; taken.has(b); i++) b = `${base} ${i}`
+      renameFolder(a, b)
+    }
+    // Renumber the siblings so the order is explicit.
+    const siblings = childFolders(listFolders(), into).filter((f) => f !== b)
+    const at = before ? siblings.indexOf(normalizeFolder(before)) : -1
+    siblings.splice(at < 0 ? siblings.length : at, 0, b)
+    siblings.forEach((f, i) => folderMetas.set(f, { ...folderMeta(f), order: i }))
+  })
+  return b
+}
+
+export function setPinned(id: string, pinned: boolean) {
+  updateNote(id, { pinned: pinned || undefined })
 }
 
 // ---------------------------------------------------------------------------
@@ -292,6 +365,7 @@ const bump = () => {
 }
 notes.observe(bump)
 folders.observe(bump)
+folderMetas.observe(bump)
 
 export function onIndexChange(fn: () => void) {
   indexListeners.add(fn)
