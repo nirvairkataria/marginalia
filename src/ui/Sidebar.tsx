@@ -3,13 +3,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { chooseLibraryFolder, libraryAvailable, reconnectLibrary, syncNow, useLibrary } from '../lib/library/sync'
 import { useLibrarySync } from '../collab/library'
 import { VIEWER } from '../lib/mode'
-import { createFolder, deleteFolder, deleteNote, moveNote, renameFolder, restoreNote, searchNotes, TRASH_DAYS, useFolders, useTrashed, type NoteMeta } from '../lib/notes'
+import { childFolders, createFolder, deleteFolder, deleteNote, folderMeta, moveNote, placeFolder, renameFolder, restoreNote, searchNotes, setFolderColor, setPinned, TRASH_DAYS, useFolders, useTrashed, type NoteMeta } from '../lib/notes'
+import { FolderIcon, RowMenu } from './SidebarMenu'
 import { setRunnerOpen, useRunner } from '../runner/runner'
 import { GearIcon, TerminalIcon } from './icons'
 
 /**
- * Notes sidebar: search, a folder tree (folders are real folders in the
- * library on disk), and the library's save status.
+ * Notes sidebar: search; pinned and recent notes; a tree of colour-coded
+ * folders (real folders in the library on disk) that you can reorder and nest
+ * by dragging or from each folder's ⋯ menu; notes not in a folder; and the
+ * library's save status.
  */
 
 interface Props {
@@ -27,6 +30,7 @@ interface Props {
 }
 
 const COLLAPSED_KEY = 'marginalia:collapsedFolders'
+const SORT_KEY = 'marginalia:sortNotes'
 
 function loadCollapsed(): Set<string> {
   try {
@@ -60,6 +64,15 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [dragOver, setDragOver] = useState<string | null>(null)
   const [currentFolder, setCurrentFolder] = useState('')
+  const [sortBy, setSortByState] = useState<'recent' | 'name'>(() => (localStorage.getItem(SORT_KEY) === 'name' ? 'name' : 'recent'))
+  const setSortBy = (v: 'recent' | 'name') => {
+    setSortByState(v)
+    try {
+      localStorage.setItem(SORT_KEY, v)
+    } catch {
+      /* this session only */
+    }
+  }
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -127,45 +140,89 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
     },
   })
 
-  const noteRow = (note: NoteMeta, depth: number, snippet?: string) => (
-    <div
-      key={note.id}
-      className={`note-row${note.id === activeId ? ' active' : ''}`}
-      style={{ paddingLeft: depth * 14 }}
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData('application/x-marginalia-note', note.id)
-        e.dataTransfer.effectAllowed = 'move'
-      }}
-    >
-      <button className="note-open" onClick={() => onSelect(note.id)}>
-        <span className="note-title">
-          {note.publish && (
-            <span className="published-dot" title="Published on your website">
-              🌐
-            </span>
-          )}
-          {note.title}
-        </span>
-        {snippet !== undefined ? (
-          <span className="note-snippet">
-            {note.folder ? <span className="note-folder">{note.folder} · </span> : null}
-            {highlight(snippet)}
-          </span>
-        ) : (
-          <span className="note-time">{relativeTime(note.updatedAt)}</span>
-        )}
-      </button>
-      <button className="note-delete" title="Delete note" aria-label={`Delete ${note.title}`} onClick={() => onDelete(note)}>
-        ×
-      </button>
-    </div>
-  )
+  // Folder being dragged (dataTransfer can't be read until the drop).
+  const dragFolder = useRef<string | null>(null)
+  const colorOf = (folder: string | undefined) => (folder ? folderMeta(folder).color : undefined) ?? null
+  /** A note's folder colour, or its closest coloured parent's. */
+  const inheritedColor = (folder: string | undefined): string | null => {
+    let f = folder ?? ''
+    while (f) {
+      const c = colorOf(f)
+      if (c) return c
+      f = parentOf(f)
+    }
+    return null
+  }
 
-  const folderEditor = (mode: 'new' | 'rename', path: string, depth: number) => (
+  const sortNotes = (list: NoteMeta[]) => (sortBy === 'name' ? [...list].sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' })) : list)
+
+  const moveTargets = (exclude?: string) =>
+    ['', ...folders].filter((f) => exclude === undefined || (f !== exclude && !f.startsWith(`${exclude}/`) && f !== parentOf(exclude)))
+
+  const noteRow = (note: NoteMeta, opts: { snippet?: string; showFolder?: boolean } = {}) => {
+    const color = inheritedColor(note.folder)
+    return (
+      <div
+        key={note.id}
+        className={`note-row${note.id === activeId ? ' active' : ''}`}
+        style={color ? ({ '--folder': color } as React.CSSProperties) : undefined}
+        draggable
+        onDragStart={(e) => {
+          dragFolder.current = null
+          e.dataTransfer.setData('application/x-marginalia-note', note.id)
+          e.dataTransfer.effectAllowed = 'move'
+        }}
+      >
+        <button className="note-open" onClick={() => onSelect(note.id)}>
+          <span className="note-title">
+            {note.pinned && opts.showFolder === undefined && (
+              <span className="pin-mark" title="Pinned" aria-label="Pinned">
+                📌
+              </span>
+            )}
+            {note.publish && (
+              <span className="published-dot" title="Published on your website">
+                🌐
+              </span>
+            )}
+            {note.title}
+          </span>
+          <span className="note-sub">
+            {opts.showFolder && note.folder ? (
+              <span className="note-folder-tag">
+                <span className="folder-dot" style={{ background: color ?? 'var(--ink-faint)' }} />
+                {leaf(note.folder)}
+              </span>
+            ) : null}
+            {opts.snippet !== undefined ? <span className="note-snippet">{highlight(opts.snippet)}</span> : <span className="note-time">{relativeTime(note.updatedAt)}</span>}
+          </span>
+        </button>
+        {!VIEWER && (
+          <RowMenu
+            label={`Note “${note.title}”`}
+            items={[
+              { label: note.pinned ? 'Unpin' : 'Pin to the top', icon: '📌', onClick: () => setPinned(note.id, !note.pinned) },
+              {
+                heading: 'Move to',
+                list: moveTargets().filter((f) => f !== (note.folder ?? '')).map((f) => ({ label: f ? leaf(f) : 'Top level (no folder)', depth: f ? f.split('/').length - 1 : 0, color: f ? inheritedColor(f) : null, onClick: () => moveNote(note.id, f) })),
+              },
+              { sep: true },
+              { label: 'Delete', icon: '🗑', danger: true, onClick: () => onDelete(note) },
+            ]}
+          />
+        )}
+        {VIEWER && (
+          <button className="note-delete" title="Delete note" aria-label={`Delete ${note.title}`} onClick={() => onDelete(note)}>
+            ×
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  const folderEditor = (mode: 'new' | 'rename', path: string) => (
     <FolderNameInput
       key={`edit-${mode}-${path}`}
-      depth={depth}
       initial={mode === 'rename' ? leaf(path) : ''}
       onDone={(name) => {
         setEditing(null)
@@ -186,19 +243,93 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
     />
   )
 
-  const renderFolder = (path: string, depth: number): React.ReactNode => {
-    const children = folders.filter((f) => parentOf(f) === path)
+  // Drop zones on a folder row: top edge = before it, bottom edge = after it, middle = into it.
+  const [drop, setDrop] = useState<{ path: string; zone: 'before' | 'into' | 'after' } | null>(null)
+  const folderDrop = (path: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      const types = e.dataTransfer.types
+      const isFolder = types.includes('application/x-marginalia-folder')
+      if (!isFolder && !types.includes('application/x-marginalia-note') && !types.includes('Files')) return
+      const src = dragFolder.current
+      if (isFolder && src && (path === src || path.startsWith(`${src}/`))) return // not into itself
+      e.preventDefault()
+      e.stopPropagation()
+      let zone: 'before' | 'into' | 'after' = 'into'
+      if (isFolder) {
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        const y = (e.clientY - r.top) / r.height
+        zone = y < 0.28 ? 'before' : y > 0.72 ? 'after' : 'into'
+      }
+      setDrop({ path, zone })
+      setDragOver(path)
+    },
+    onDragLeave: () => {
+      setDrop((d) => (d?.path === path ? null : d))
+      setDragOver((d) => (d === path ? null : d))
+    },
+    onDrop: (e: React.DragEvent) => {
+      const zone = drop?.path === path ? drop.zone : 'into'
+      setDrop(null)
+      setDragOver(null)
+      const note = e.dataTransfer.getData('application/x-marginalia-note')
+      const folder = e.dataTransfer.getData('application/x-marginalia-folder')
+      e.preventDefault()
+      e.stopPropagation()
+      if (note) moveNote(note, path)
+      else if (folder) {
+        if (zone === 'into') {
+          placeFolder(folder, path)
+          setCollapsed((c) => {
+            const n = new Set(c)
+            n.delete(path)
+            return n
+          })
+        } else {
+          const siblings = childFolders(folders, parentOf(path)).filter((f) => f !== folder)
+          const before = zone === 'before' ? path : (siblings[siblings.indexOf(path) + 1] ?? null)
+          placeFolder(folder, parentOf(path), before)
+        }
+      } else if (e.dataTransfer.files.length && onImport) onImport(path, [...e.dataTransfer.files])
+      dragFolder.current = null
+    },
+  })
+
+  const moveFolderBy = (path: string, step: -1 | 1) => {
+    const parent = parentOf(path)
+    const siblings = childFolders(folders, parent)
+    const i = siblings.indexOf(path)
+    const j = i + step
+    if (i < 0 || j < 0 || j >= siblings.length) return
+    placeFolder(path, parent, step < 0 ? siblings[j] : (siblings[j + 1] ?? null))
+  }
+
+  const renderFolder = (path: string): React.ReactNode => {
+    const children = childFolders(folders, path)
     const isOpen = !collapsed.has(path)
-    const own = byFolder.get(path) ?? []
+    const own = sortNotes(byFolder.get(path) ?? [])
+    const color = inheritedColor(path)
+    const ownColor = colorOf(path)
+    const siblings = childFolders(folders, parentOf(path))
+    const idx = siblings.indexOf(path)
+    const zone = drop?.path === path ? drop.zone : null
     return (
-      <div key={`f-${path}`} className="folder-group">
+      <div key={`f-${path}`} className="folder-group" style={color ? ({ '--folder': color } as React.CSSProperties) : undefined}>
         {editing?.mode === 'rename' && editing.path === path ? (
-          folderEditor('rename', path, depth)
+          folderEditor('rename', path)
         ) : (
           <div
-            className={`folder-row${dragOver === path ? ' drop' : ''}${currentFolder === path ? ' current' : ''}`}
-            style={{ paddingLeft: depth * 14 }}
-            {...dropProps(path)}
+            className={`folder-row${zone ? ` drop-${zone}` : ''}${currentFolder === path ? ' current' : ''}`}
+            draggable={!VIEWER}
+            onDragStart={(e) => {
+              dragFolder.current = path
+              e.dataTransfer.setData('application/x-marginalia-folder', path)
+              e.dataTransfer.effectAllowed = 'move'
+            }}
+            onDragEnd={() => {
+              dragFolder.current = null
+              setDrop(null)
+            }}
+            {...folderDrop(path)}
           >
             <button
               className="folder-open"
@@ -209,47 +340,70 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
               aria-expanded={isOpen}
             >
               <span className={`chev${isOpen ? ' open' : ''}`}>›</span>
+              <FolderIcon color={color} open={isOpen} />
               <span className="folder-name">{leaf(path)}</span>
               <span className="folder-count">{countIn(path)}</span>
             </button>
-            <span className="folder-actions">
-              {onCreate && (
-                <>
-                  <button title="New note here" onClick={() => onCreate(path)}>
-                    ＋
-                  </button>
-                  <button title="New subfolder" onClick={() => setEditing({ mode: 'new', path })}>
-                    ⊞
-                  </button>
-                  <button title="Rename folder" onClick={() => setEditing({ mode: 'rename', path })}>
-                    ✎
-                  </button>
-                </>
-              )}
-              <button
-                title="Delete folder (its notes move up a level)"
-                onClick={() => {
-                  if (window.confirm(`Delete the folder “${leaf(path)}”? Its notes move to ${parentOf(path) ? `“${leaf(parentOf(path))}”` : 'the top level'}.`)) deleteFolder(path)
-                }}
-              >
-                ×
-              </button>
-            </span>
+            {onCreate && (
+              <RowMenu
+                label={`Folder “${leaf(path)}”`}
+                items={[
+                  { label: 'New note here', icon: '＋', onClick: () => onCreate(path) },
+                  { label: 'New folder inside', icon: '📁', onClick: () => (setCollapsed((c) => new Set([...c].filter((x) => x !== path))), setEditing({ mode: 'new', path })) },
+                  { label: 'Rename', icon: '✎', onClick: () => setEditing({ mode: 'rename', path }) },
+                  { colors: true, value: ownColor, onPick: (c) => setFolderColor(path, c) },
+                  { sep: true },
+                  ...(idx > 0 ? [{ label: 'Move up', icon: '↑', onClick: () => moveFolderBy(path, -1) }] : []),
+                  ...(idx >= 0 && idx < siblings.length - 1 ? [{ label: 'Move down', icon: '↓', onClick: () => moveFolderBy(path, 1) }] : []),
+                  {
+                    heading: 'Move into',
+                    list: moveTargets(path).map((f) => ({ label: f ? leaf(f) : 'Top level', depth: f ? f.split('/').length - 1 : 0, color: f ? inheritedColor(f) : null, onClick: () => placeFolder(path, f) })),
+                  },
+                  { sep: true },
+                  {
+                    label: 'Delete folder',
+                    icon: '🗑',
+                    danger: true,
+                    onClick: () => {
+                      if (window.confirm(`Delete the folder “${leaf(path)}”? Its notes move to ${parentOf(path) ? `“${leaf(parentOf(path))}”` : 'the top level'}.`)) deleteFolder(path)
+                    },
+                  },
+                ]}
+              />
+            )}
           </div>
         )}
-        {isOpen && (
-          <>
-            {editing?.mode === 'new' && editing.path === path && folderEditor('new', path, depth + 1)}
-            {children.map((c) => renderFolder(c, depth + 1))}
-            {own.map((n) => noteRow(n, depth + 1))}
-          </>
+        {isOpen && (children.length > 0 || own.length > 0 || (editing?.mode === 'new' && editing.path === path)) && (
+          <div className="folder-children">
+            {editing?.mode === 'new' && editing.path === path && folderEditor('new', path)}
+            {children.map((c) => renderFolder(c))}
+            {own.map((n) => noteRow(n))}
+          </div>
         )}
       </div>
     )
   }
 
-  const topFolders = folders.filter((f) => !f.includes('/'))
-  const rootNotes = byFolder.get('') ?? []
+  const topFolders = childFolders(folders, '')
+  const rootNotes = sortNotes(byFolder.get('') ?? [])
+  const pinned = notes.filter((n) => n.pinned)
+  const recent = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4)
+
+  const section = (id: string, title: string, body: React.ReactNode, extra?: React.ReactNode, props: React.HTMLAttributes<HTMLDivElement> = {}) => {
+    const open = !collapsed.has(`#${id}`)
+    return (
+      <section className={`side-section side-${id}`} {...props}>
+        <div className="side-head">
+          <button className="side-toggle" onClick={() => toggle(`#${id}`)} aria-expanded={open}>
+            <span className={`chev${open ? ' open' : ''}`}>›</span>
+            {title}
+          </button>
+          {extra}
+        </div>
+        {open && body}
+      </section>
+    )
+  }
 
   return (
     <aside
@@ -270,7 +424,7 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
         Marginalia
       </div>
       <div className="search-box">
-        <input ref={searchRef} type="search" placeholder={VIEWER ? "Search notes" : "Search notes (Ctrl+K)"} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />
+        <input ref={searchRef} type="search" placeholder={VIEWER ? 'Search notes' : 'Search notes (Ctrl+K)'} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />
       </div>
       {onOpenFiles ? (
         <div className="sidebar-actions">
@@ -285,62 +439,104 @@ export function Sidebar({ notes, activeId, onSelect, onCreate, onDelete, onSetti
         </div>
       ) : (
         <div className="sidebar-actions">
-        <div className="new-note-group">
-          <button className="new-note" onClick={() => onCreate?.(currentFolder)} title={currentFolder ? `New note in ${currentFolder}` : 'New note'}>
-            <span aria-hidden>＋</span> New note
-          </button>
-          <button className={`new-note-more${templatesOpen ? ' active' : ''}`} title="New note from a template" aria-haspopup="menu" aria-expanded={templatesOpen} onClick={() => setTemplatesOpen((o) => !o)}>
-            ▾
-          </button>
-          {templatesOpen && (
-            <div className="template-menu" role="menu" onMouseLeave={() => setTemplatesOpen(false)}>
-              {TEMPLATES.map((t) => (
-                <button
-                  key={t.id}
-                  role="menuitem"
-                  onClick={() => {
-                    setTemplatesOpen(false)
-                    onCreate?.(currentFolder, t.id)
-                  }}
-                >
-                  <strong>{t.name}</strong>
-                  <small>{t.description}</small>
-                </button>
-              ))}
-            </div>
+          <div className="new-note-group">
+            <button className="new-note" onClick={() => onCreate?.(currentFolder)} title={currentFolder ? `New note in “${currentFolder}”` : 'New note'}>
+              <span aria-hidden>＋</span> New note
+            </button>
+            <button className={`new-note-more${templatesOpen ? ' active' : ''}`} title="New note from a template" aria-haspopup="menu" aria-expanded={templatesOpen} onClick={() => setTemplatesOpen((o) => !o)}>
+              ▾
+            </button>
+            {templatesOpen && (
+              <div className="template-menu" role="menu" onMouseLeave={() => setTemplatesOpen(false)}>
+                {TEMPLATES.map((t) => (
+                  <button
+                    key={t.id}
+                    role="menuitem"
+                    onClick={() => {
+                      setTemplatesOpen(false)
+                      onCreate?.(currentFolder, t.id)
+                    }}
+                  >
+                    <strong>{t.name}</strong>
+                    <small>{t.description}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {onJoin && (
+            <button className="icon-action" title="Join a note someone shared with you (paste the link)" onClick={onJoin}>
+              ⇄
+            </button>
+          )}
+          {onImport && (
+            <button className="icon-action" title="Import Markdown files, PDFs or images (or drop them here)" onClick={() => onImport(currentFolder)}>
+              ⇪
+            </button>
           )}
         </div>
-        <button className="icon-action" title="New folder" onClick={() => (setCurrentFolder(''), setEditing({ mode: 'new', path: '' }))}>
-          ⊞
-        </button>
-        {onJoin && (
-          <button className="icon-action" title="Join a note someone shared with you (paste the link)" onClick={onJoin}>
-            ⇄
+      )}
+      {currentFolder && !query.trim() && (
+        <div className="current-folder" style={colorOf(currentFolder) ? ({ '--folder': inheritedColor(currentFolder) } as React.CSSProperties) : undefined}>
+          New notes go in <FolderIcon color={inheritedColor(currentFolder)} /> <strong>{leaf(currentFolder)}</strong>
+          <button onClick={() => setCurrentFolder('')} title="New notes at the top level" aria-label="Clear">
+            ×
           </button>
-        )}
-        {onImport && (
-          <button className="icon-action" title="Import Markdown files, PDFs or images (or drop them here)" onClick={() => onImport(currentFolder)}>
-            ⇪
-          </button>
-        )}
-      </div>
+        </div>
       )}
 
       <nav className="note-list" aria-label="Notes">
         {query.trim() ? (
           hits.length ? (
-            hits.map((h) => noteRow(h.note, 0, h.snippet))
+            hits.map((h) => noteRow(h.note, { snippet: h.snippet, showFolder: true }))
           ) : (
             <p className="empty-hint">No notes match “{query}”.</p>
           )
         ) : (
           <>
-            {editing?.mode === 'new' && editing.path === '' && folderEditor('new', '', 0)}
-            {topFolders.map((f) => renderFolder(f, 0))}
-            <div className={`root-drop${dragOver === '' ? ' drop' : ''}`} {...dropProps('')} onClick={() => setCurrentFolder('')}>
-              {rootNotes.map((n) => noteRow(n, 0))}
-              {dragOver === '' && <div className="drop-hint">Move to top level</div>}
-            </div>
+            {pinned.length > 0 && section('pinned', 'Pinned', pinned.map((n) => noteRow(n, { showFolder: true })))}
+            {notes.length > 5 && section('recent', 'Recent', recent.map((n) => noteRow(n, { showFolder: true })))}
+            {section(
+              'folders',
+              'Folders',
+              <>
+                {editing?.mode === 'new' && editing.path === '' && folderEditor('new', '')}
+                {topFolders.map((f) => renderFolder(f))}
+                {!topFolders.length && !(editing?.mode === 'new' && editing.path === '') && (
+                  <button className="empty-hint add-folder-hint" onClick={() => setEditing({ mode: 'new', path: '' })}>
+                    ＋ Make a folder (a course, a project…) and drag notes into it
+                  </button>
+                )}
+              </>,
+              <span className="side-extra">
+                <button className="side-sort" onClick={() => setSortBy(sortBy === 'recent' ? 'name' : 'recent')} title="How notes are sorted inside folders">
+                  {sortBy === 'recent' ? 'Recent' : 'A–Z'}
+                </button>
+                {onCreate && (
+                  <button className="side-add" onClick={() => (setCurrentFolder(''), setEditing({ mode: 'new', path: '' }))} title="New folder" aria-label="New folder">
+                    ＋
+                  </button>
+                )}
+              </span>,
+              {
+                // Dropping a folder on the header moves it to the top level.
+                onDragOver: (e) => {
+                  if (e.dataTransfer.types.includes('application/x-marginalia-folder')) e.preventDefault()
+                },
+                onDrop: (e) => {
+                  const folder = e.dataTransfer.getData('application/x-marginalia-folder')
+                  if (folder && folder.includes('/')) placeFolder(folder, '')
+                },
+              },
+            )}
+            {section(
+              'notes',
+              rootNotes.length ? `Not in a folder · ${rootNotes.length}` : 'Not in a folder',
+              <div className={`root-drop${dragOver === '' ? ' drop' : ''}`} {...dropProps('')} onClick={() => setCurrentFolder('')}>
+                {rootNotes.map((n) => noteRow(n))}
+                {!rootNotes.length && <p className="empty-hint">{dragOver === '' ? 'Move here' : 'Drag a note here to take it out of its folder.'}</p>}
+              </div>,
+            )}
             <RecentlyDeleted />
           </>
         )}
@@ -407,7 +603,7 @@ function highlight(snippet: string) {
   return parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : <span key={i}>{p}</span>))
 }
 
-function FolderNameInput({ depth, initial, onDone }: { depth: number; initial: string; onDone: (name: string | null) => void }) {
+function FolderNameInput({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
   const [value, setValue] = useState(initial)
   const done = useRef(false)
   const finish = (v: string | null) => {
@@ -416,8 +612,8 @@ function FolderNameInput({ depth, initial, onDone }: { depth: number; initial: s
     onDone(v?.replace(/[/\\]/g, ' ').trim() || null)
   }
   return (
-    <div className="folder-row editing" style={{ paddingLeft: depth * 14 }}>
-      <span className="chev">›</span>
+    <div className="folder-row editing">
+      <FolderIcon color={null} />
       <input
         autoFocus
         className="folder-input"
