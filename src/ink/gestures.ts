@@ -3,7 +3,9 @@
  *  - circle to select: a closed loop around ink selects it;
  *  - scratch to erase: a zigzag scribble over ink erases the strokes it crosses;
  *  - hold to snap: hold the pen still at the end of a line / circle / rectangle
- *    and it becomes a clean straight line, ellipse or rectangle.
+ *    and it becomes a clean straight line, ellipse or rectangle;
+ *  - √ to write maths: draw a square-root sign and hold the pen still at the
+ *    end of its bar: an equation opens there in handwriting mode.
  * Points are flat [x, y, pressure, …] triplets in surface coordinates.
  */
 
@@ -136,6 +138,71 @@ export function snapShape(pts: number[]): number[] | null {
     return flat(Array.from({ length: n + 1 }, (_, i) => [cx + rx * Math.cos((i / n) * Math.PI * 2), cy + ry * Math.sin((i / n) * Math.PI * 2)] as P))
   }
   return null
+}
+
+/** Douglas–Peucker: the corners of a polyline, dropping points within `eps` of the line between them. */
+function simplify(p: P[], eps: number): P[] {
+  if (p.length < 3) return p
+  const keep = new Uint8Array(p.length)
+  keep[0] = keep[p.length - 1] = 1
+  const stack: [number, number][] = [[0, p.length - 1]]
+  while (stack.length) {
+    const [a, b] = stack.pop()!
+    const [ax, ay] = p[a]
+    const [bx, by] = p[b]
+    const len = Math.hypot(bx - ax, by - ay) || 1
+    let far = -1
+    let dmax = eps
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs((bx - ax) * (ay - p[i][1]) - (ax - p[i][0]) * (by - ay)) / len
+      if (d > dmax) {
+        dmax = d
+        far = i
+      }
+    }
+    if (far > 0) {
+      keep[far] = 1
+      stack.push([a, far], [far, b])
+    }
+  }
+  return p.filter((_, i) => keep[i])
+}
+
+/**
+ * A square-root sign drawn as one stroke: a short stroke down (optionally
+ * after a small lead-in tick), a long steep stroke up and to the right, then
+ * a roughly level bar to the right. Measured in screen pixels.
+ */
+export function isRootSign(pts: number[]): boolean {
+  const p = xy(pts)
+  if (p.length < 6) return false
+  const b = bbox(p)
+  const H = b.h
+  if (H < 24 || b.w < 40) return false
+  let v = simplify(p, Math.max(4, 0.07 * Math.hypot(b.w, b.h)))
+  // A lead-in tick (up, or tiny) before the down stroke.
+  if (v.length === 5) {
+    const [a, c] = v
+    if (Math.hypot(c[0] - a[0], c[1] - a[1]) > 0.35 * H && c[1] >= a[1]) return false
+    v = v.slice(1)
+  }
+  if (v.length !== 4) return false
+  const [A, B, C, D] = v
+  const down = B[1] - A[1]
+  const up = B[1] - C[1]
+  const bar = D[0] - C[0]
+  return (
+    down >= 0.12 * H && // goes down first
+    B[0] >= A[0] - 0.1 * H && // …not backwards
+    Math.hypot(B[0] - A[0], down) <= 0.8 * Math.hypot(C[0] - B[0], up) && // the down stroke is the short one
+    up >= 0.6 * H && // then up, most of the height
+    C[0] > B[0] && // to the right…
+    up >= 0.7 * (C[0] - B[0]) && // …steeply
+    B[1] >= b.maxY - 0.2 * H && // from the bottom
+    C[1] <= b.minY + 0.2 * H + Math.max(0, C[1] - D[1]) && // to the top (or near it, when the bar rises)
+    bar >= Math.max(30, 0.6 * H) && // a long bar
+    Math.abs(D[1] - C[1]) <= 0.3 * bar // roughly level
+  )
 }
 
 /** Polygon (flat x, y) of a stroke's points, for "which strokes are inside this loop". */
