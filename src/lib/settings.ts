@@ -76,7 +76,7 @@ export interface Settings {
   /** The pen's eraser signal: the back end, or a button the pen sends as "eraser". 'none' = behave like the tip. */
   penEraser: PenButtonAction
   /** Pen and touch gestures (Settings → Pen & touch → Gestures). */
-  gestures: { circleSelect: boolean; scratchErase: boolean; holdShape: boolean; touchUndo: boolean }
+  gestures: { circleSelect: boolean; scratchErase: boolean; holdShape: boolean; touchUndo: boolean; mathWrite: boolean }
   tools: ToolPreset[]
   site: SiteSettings
   collab: CollabSettings
@@ -123,7 +123,7 @@ const DEFAULTS: Settings = {
   penButton1: 'eraser',
   penButton2: 'lasso',
   penEraser: 'eraser',
-  gestures: { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true },
+  gestures: { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true, mathWrite: true },
   tools: DEFAULT_TOOLS,
   site: { title: 'My notes', target: 'github', repo: '', branch: 'main', baseUrl: '' },
   collab: { server: '', name: '', color: CURSOR_COLORS[Math.floor(Math.random() * CURSOR_COLORS.length)] },

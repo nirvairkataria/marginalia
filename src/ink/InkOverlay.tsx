@@ -7,6 +7,7 @@ import { InkSurface } from './surface'
 import { getPageZoom, onPageZoom } from './zoom'
 import { VIEWER } from '../lib/mode'
 import { smartHighlight } from './smartHighlight'
+import { startEquationAt } from './mathGesture'
 
 /**
  * Ink drawn directly on the page, over (pens) and under (highlighters) the
@@ -53,6 +54,7 @@ export function InkOverlay({ doc, editor, pageRef, readOnly }: { doc: Y.Doc; edi
       size: () => ({ width: page.offsetWidth, height: page.offsetHeight }),
       anchors,
       onStrokeEnd: (tool, points) => !readOnly && smartHighlight(editorRef.current, page, tool, points),
+      onMathGesture: (box) => !readOnly && startEquationAt(editorRef.current, page, box),
       onViewport: (top, height) => {
         for (const c of [under, main, live]) {
           c.style.top = `${top}px`

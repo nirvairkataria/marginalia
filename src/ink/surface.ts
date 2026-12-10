@@ -16,7 +16,7 @@ import {
   type DrawView,
 } from './render'
 import { INK_ORIGIN, type Stroke, type ToolPreset } from './types'
-import { isClosedLoop, isScratch, loopPolygon, scratchArea, snapShape } from './gestures'
+import { isClosedLoop, isRootSign, isScratch, loopPolygon, scratchArea, snapShape } from './gestures'
 import { getAudioState, notYetWritten, onAudioChange, recordingStamp, strokeLinker } from '../audio/recordings'
 import { addInkScope, breakUndoGroup, onAfterUndo, syncUndoScope } from './undo'
 
@@ -70,6 +70,12 @@ export interface SurfaceOptions {
    * (e.g. highlighting typed text) instead of keeping it as ink.
    */
   onStrokeEnd?: (tool: ToolPreset, points: { x: number; y: number }[]) => boolean
+  /**
+   * The √-and-hold gesture (Settings → Gestures): start an equation where it
+   * was drawn, given its box in client coordinates. Return true if one was
+   * started (the stroke is then dropped).
+   */
+  onMathGesture?: (box: { left: number; top: number; right: number; bottom: number }) => boolean
   /** Called after the canvases are positioned for a new viewport. */
   onViewport?: (top: number, height: number) => void
 }
@@ -356,7 +362,7 @@ export class InkSurface {
 
   /** Which gesture (if any) a finished pen stroke is (Settings → Pen & touch → Gestures). */
   private recognize(pts: number[], tool: ToolPreset, holdMs: number): { type: 'shape'; pts: number[] } | { type: 'scratch' | 'select'; ids: string[] } | null {
-    const g = getSettings().gestures ?? { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true }
+    const g = getSettings().gestures ?? { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true, mathWrite: true }
     // Gestures are judged by how they look on screen (the same scratch at 200% zoom is
     // half as big in page units): measure in screen pixels.
     const z = this.opts.zoom()
@@ -555,7 +561,28 @@ export class InkSurface {
           return
         }
       }
-      const gesture = tool.kind === 'pen' ? this.recognize(pts, tool, performance.now() - m.still.since) : null
+      const holdMs = performance.now() - m.still.since
+      if (tool.kind === 'pen' && this.opts.onMathGesture && holdMs >= 450 && (getSettings().gestures?.mathWrite ?? true)) {
+        const z = this.opts.zoom()
+        if (isRootSign(z === 1 ? pts : pts.map((v, i) => (i % 3 === 2 ? v : v * z)))) {
+          let x0 = Infinity
+          let y0 = Infinity
+          let x1 = -Infinity
+          let y1 = -Infinity
+          for (let i = 0; i < pts.length; i += 3) {
+            const c = this.toClient(pts[i], pts[i + 1])
+            x0 = Math.min(x0, c.x)
+            y0 = Math.min(y0, c.y)
+            x1 = Math.max(x1, c.x)
+            y1 = Math.max(y1, c.y)
+          }
+          if (this.opts.onMathGesture({ left: x0, top: y0, right: x1, bottom: y1 })) {
+            this.requestLive()
+            return
+          }
+        }
+      }
+      const gesture = tool.kind === 'pen' ? this.recognize(pts, tool, holdMs) : null
       // A gesture keeps the stroke as ink first, then applies itself as a separate undo step:
       // one undo cancels the gesture and leaves the stroke (and brings back anything erased).
       if (gesture) breakUndoGroup()

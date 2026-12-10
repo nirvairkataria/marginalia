@@ -46,11 +46,11 @@ function Toggle({ name, label, hint }: { name: 'touchDraws' | 'adaptInkToDark'; 
 }
 
 type GestureKey = keyof Settings['gestures']
-const GESTURES_DEFAULT: Settings['gestures'] = { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true }
+const GESTURES_DEFAULT: Settings['gestures'] = { circleSelect: true, scratchErase: true, holdShape: true, touchUndo: true, mathWrite: true }
 
 function GestureToggle({ k, label, hint }: { k: GestureKey; label: string; hint: string }) {
   const s = useSettings()
-  const g = s.gestures ?? GESTURES_DEFAULT
+  const g = { ...GESTURES_DEFAULT, ...s.gestures }
   return (
     <label className="setting-toggle">
       <input type="checkbox" checked={g[k]} onChange={(e) => updateSettings({ gestures: { ...GESTURES_DEFAULT, ...s.gestures, [k]: e.target.checked } })} />
@@ -257,6 +257,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             <h4 className="setting-sub">Gestures</h4>
             <GestureToggle k="circleSelect" label="Circle to select" hint="Draw a loop around ink with the pen to select it (the loop disappears). Undo brings the loop back as ink." />
             <GestureToggle k="scratchErase" label="Scratch to erase" hint="Scribble back and forth over ink to erase the strokes you cross. Undo brings them back." />
+            <GestureToggle k="mathWrite" label="√ to write an equation" hint="Draw a square-root sign (√) with its bar and hold the pen still at the end: an equation starts there and opens in handwriting mode, so you can write the maths and have it turned into a formula." />
             <GestureToggle k="holdShape" label="Hold to snap shapes" hint="Draw a line, circle or rectangle and hold the pen still before lifting: it becomes a clean straight line, ellipse or rectangle." />
             <GestureToggle k="touchUndo" label="Finger taps undo / redo" hint="Tap with two fingers to undo, three fingers to redo (touch screens)." />
             <div className="setting-row">

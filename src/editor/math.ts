@@ -24,6 +24,18 @@ const BLOCK_MATH_INPUT = /^\$\$([^$]+)\$\$$/
 
 export const EDIT_MATH_EVENT = 'marginalia:edit-math'
 
+/** The next equation editor to open starts in handwriting (✎ Write) mode: the √ pen gesture. */
+// Not cleared when used: the new node's view can be re-created straight away (when it
+// gets its block id), and the new view must open in handwriting mode too.
+let writeNext = false
+let writeTimer: ReturnType<typeof setTimeout> | undefined
+export function openNextEquationInWriteMode() {
+  writeNext = true
+  clearTimeout(writeTimer)
+  // Only the equation being opened now: never a later, unrelated one.
+  writeTimer = setTimeout(() => (writeNext = false), 800)
+}
+
 /**
  * Shortcuts menu in the equation editor: templates inserted at the cursor.
  * `#?` marks a slot to fill in (a placeholder box when typing visually).
@@ -118,7 +130,10 @@ class MathView implements NodeView {
       e.preventDefault()
       this.open()
     })
-    this.dom.addEventListener(EDIT_MATH_EVENT, () => this.open())
+    this.dom.addEventListener(EDIT_MATH_EVENT, (e) => {
+      if ((e as CustomEvent<{ write?: boolean } | null>).detail?.write) openNextEquationInWriteMode()
+      this.open()
+    })
 
     // Freshly inserted empty equations open straight into edit mode.
     if (!node.attrs.latex && editor.isEditable) queueMicrotask(() => this.open())
@@ -210,7 +225,7 @@ class MathView implements NodeView {
       focusInput()
     }
     write.addEventListener('mousedown', (e) => e.preventDefault())
-    write.addEventListener('click', () => {
+    const toggleWrite = () => {
       if (pad) return closePad()
       const empty = !current().trim()
       pad = createInkPad({
@@ -225,7 +240,8 @@ class MathView implements NodeView {
       })
       panel.insertBefore(pad.el, hint)
       write.classList.add('active')
-    })
+    }
+    write.addEventListener('click', toggleWrite)
     // Shortcuts: templates (fractions, integrals, matrices…) and step-by-step mode.
     const shortcuts = document.createElement('button')
     shortcuts.type = 'button'
@@ -446,6 +462,8 @@ class MathView implements NodeView {
       }
       focusInput()
     })
+    // Called directly: with a pen tool picked, the page keeps clicks from reaching the button.
+    if (writeNext) toggleWrite()
   }
 
   /** Replace this display equation with a step-by-step block starting from it. */
